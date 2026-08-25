@@ -1,31 +1,177 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
 import "./EditMedicalRecord.css";
 
 function EditMedicalRecord() {
   const navigate = useNavigate();
   const { id } = useParams();
 
-  // Get patients and doctors
-  const patients =
-    JSON.parse(localStorage.getItem("patients")) || [];
+  const [existingRecord, setExistingRecord] = useState(null);
+  const [patients, setPatients] = useState([]);
+  const [doctors, setDoctors] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-  const doctors =
-    JSON.parse(localStorage.getItem("doctors")) || [];
+  const [formData, setFormData] = useState({
+    patientId: "",
+    doctorId: "",
+    diagnosis: "",
+    symptoms: "",
+    treatment: "",
+    prescription: "",
+    date: "",
+    notes: "",
+  });
 
-  // Get medical records
-  const medicalRecords =
-    JSON.parse(
-      localStorage.getItem("medicalRecords")
-    ) || [];
+  // Load medical record, patients and doctors from backend
+  useEffect(() => {
+    fetchData();
+  }, [id]);
 
-  // Find selected record
-  const existingRecord = medicalRecords.find(
-    (record) => record.id === id
-  );
+  const fetchData = async () => {
+    try {
+      const [recordResponse, patientsResponse, doctorsResponse] =
+        await Promise.all([
+          axios.get(
+            `http://localhost:8080/api/medical-records/${id}`
+          ),
+          axios.get(
+            "http://localhost:8080/api/patients"
+          ),
+          axios.get(
+            "http://localhost:8080/api/doctors"
+          ),
+        ]);
 
-  // If record doesn't exist
-  if (!existingRecord) {
+      const record = recordResponse.data;
+
+      setExistingRecord(record);
+      setPatients(patientsResponse.data);
+      setDoctors(doctorsResponse.data);
+
+      setFormData({
+        patientId: record.patientId || "",
+        doctorId: record.doctorId || "",
+        diagnosis: record.diagnosis || "",
+        symptoms: record.symptoms || "",
+        treatment: record.treatment || "",
+        prescription: record.prescription || "",
+        date: record.date || "",
+        notes: record.notes || "",
+      });
+    } catch (error) {
+      console.error(
+        "Error loading medical record:",
+        error
+      );
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    setFormData((previousData) => ({
+      ...previousData,
+      [name]: value,
+    }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (
+      !formData.patientId ||
+      !formData.doctorId ||
+      !formData.diagnosis ||
+      !formData.symptoms ||
+      !formData.treatment ||
+      !formData.prescription ||
+      !formData.date
+    ) {
+      alert("Please fill all required fields.");
+      return;
+    }
+
+    const selectedPatient = patients.find(
+      (patient) =>
+        String(patient.id) === String(formData.patientId)
+    );
+
+    const selectedDoctor = doctors.find(
+      (doctor) =>
+        String(doctor.id) === String(formData.doctorId)
+    );
+
+    if (!selectedPatient) {
+      alert("Selected patient not found.");
+      return;
+    }
+
+    if (!selectedDoctor) {
+      alert("Selected doctor not found.");
+      return;
+    }
+
+    const updatedRecord = {
+      ...existingRecord,
+
+      patient: selectedPatient.name,
+      patientId: selectedPatient.id,
+
+      doctor: selectedDoctor.name,
+      doctorId: selectedDoctor.id,
+
+      diagnosis: formData.diagnosis,
+      symptoms: formData.symptoms,
+      treatment: formData.treatment,
+      prescription: formData.prescription,
+      date: formData.date,
+      notes: formData.notes,
+    };
+
+    try {
+      await axios.put(
+        `http://localhost:8080/api/medical-records/${id}`,
+        updatedRecord
+      );
+
+      alert(
+        "Medical record updated successfully!"
+      );
+
+      navigate("/medical-records");
+    } catch (error) {
+      console.error(
+        "Error updating medical record:",
+        error
+      );
+
+      alert(
+        "Failed to update medical record. Please try again."
+      );
+    }
+  };
+
+  // Loading
+  if (loading) {
+    return (
+      <div className="edit-medical-record-page">
+        <div className="record-not-found">
+          <h2>Loading Medical Record...</h2>
+          <p>
+            Please wait while the record is loaded.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Not found
+  if (error || !existingRecord) {
     return (
       <div className="edit-medical-record-page">
 
@@ -54,122 +200,6 @@ function EditMedicalRecord() {
   }
 
   return (
-    <EditForm
-      existingRecord={existingRecord}
-      medicalRecords={medicalRecords}
-      patients={patients}
-      doctors={doctors}
-      navigate={navigate}
-    />
-  );
-}
-
-function EditForm({
-  existingRecord,
-  medicalRecords,
-  patients,
-  doctors,
-  navigate,
-}) {
-  const [formData, setFormData] = useState({
-    patientId: existingRecord.patientId || "",
-    doctorId: existingRecord.doctorId || "",
-    diagnosis: existingRecord.diagnosis || "",
-    symptoms: existingRecord.symptoms || "",
-    treatment: existingRecord.treatment || "",
-    prescription: existingRecord.prescription || "",
-    date: existingRecord.date || "",
-    notes: existingRecord.notes || "",
-  });
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-
-    setFormData((previousData) => ({
-      ...previousData,
-      [name]: value,
-    }));
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    // Required field validation
-    if (
-      !formData.patientId ||
-      !formData.doctorId ||
-      !formData.diagnosis ||
-      !formData.symptoms ||
-      !formData.treatment ||
-      !formData.prescription ||
-      !formData.date
-    ) {
-      alert("Please fill all required fields.");
-      return;
-    }
-
-    // Find patient
-    const selectedPatient = patients.find(
-      (patient) =>
-        patient.id === formData.patientId
-    );
-
-    // Find doctor
-    const selectedDoctor = doctors.find(
-      (doctor) =>
-        doctor.id === formData.doctorId
-    );
-
-    if (!selectedPatient) {
-      alert("Selected patient not found.");
-      return;
-    }
-
-    if (!selectedDoctor) {
-      alert("Selected doctor not found.");
-      return;
-    }
-
-    // Updated record
-    const updatedRecord = {
-      id: existingRecord.id,
-
-      patient: selectedPatient.name,
-      patientId: selectedPatient.id,
-
-      doctor: selectedDoctor.name,
-      doctorId: selectedDoctor.id,
-
-      diagnosis: formData.diagnosis,
-      symptoms: formData.symptoms,
-      treatment: formData.treatment,
-      prescription: formData.prescription,
-      date: formData.date,
-      notes: formData.notes,
-    };
-
-    // Replace old record
-    const updatedRecords = medicalRecords.map(
-      (record) =>
-        record.id === existingRecord.id
-          ? updatedRecord
-          : record
-    );
-
-    // Save
-    localStorage.setItem(
-      "medicalRecords",
-      JSON.stringify(updatedRecords)
-    );
-
-    alert(
-      "Medical record updated successfully!"
-    );
-
-    navigate("/medical-records");
-  };
-
-  return (
     <div className="edit-medical-record-page">
 
       {/* Header */}
@@ -184,7 +214,8 @@ function EditForm({
         </div>
 
         <div className="record-id">
-          Record ID: <strong>{existingRecord.id}</strong>
+          Record ID:{" "}
+          <strong>{existingRecord.id}</strong>
         </div>
 
       </div>
@@ -214,14 +245,14 @@ function EditForm({
                 </option>
 
                 {patients.map((patient) => (
-
                   <option
                     key={patient.id}
                     value={patient.id}
                   >
-                    {patient.name} ({patient.id})
+                    {patient.name} (
+                    P{String(patient.id).padStart(3, "0")}
+                    )
                   </option>
-
                 ))}
 
               </select>
@@ -245,7 +276,6 @@ function EditForm({
                 </option>
 
                 {doctors.map((doctor) => (
-
                   <option
                     key={doctor.id}
                     value={doctor.id}
@@ -253,7 +283,6 @@ function EditForm({
                     {doctor.name} -{" "}
                     {doctor.specialization}
                   </option>
-
                 ))}
 
               </select>

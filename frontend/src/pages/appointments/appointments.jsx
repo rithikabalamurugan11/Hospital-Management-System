@@ -1,98 +1,156 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import "./Appointments.css";
 
 function Appointments() {
   const navigate = useNavigate();
 
-  const defaultAppointments = [
-    {
-      id: "A001",
-      patient: "Rithika B",
-      patientId: "P001",
-      doctor: "Dr. Priya Sharma",
-      doctorId: "D001",
-      date: "2026-08-18",
-      time: "10:00 AM",
-      reason: "Regular Checkup",
-      status: "Scheduled",
-    },
-    {
-      id: "A002",
-      patient: "Arun Kumar",
-      patientId: "P002",
-      doctor: "Dr. Arun Kumar",
-      doctorId: "D002",
-      date: "2026-08-18",
-      time: "11:30 AM",
-      reason: "Headache",
-      status: "Scheduled",
-    },
-  ];
+  const [appointments, setAppointments] = useState([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const [appointments, setAppointments] = useState(() => {
-    const saved =
-      localStorage.getItem("appointments");
+  // ==========================================
+  // FETCH APPOINTMENTS
+  // ==========================================
 
-    if (saved) {
-      return JSON.parse(saved);
+  const fetchAppointments = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      console.log("Fetching appointments from backend...");
+
+      const response = await axios.get(
+        "http://localhost:8080/api/appointments"
+      );
+
+      console.log("Appointments received:", response.data);
+
+      setAppointments(response.data);
+
+    } catch (error) {
+      console.error("Error fetching appointments:", error);
+
+      setError(
+        "Unable to load appointments. Please make sure Spring Boot is running."
+      );
+    } finally {
+      setLoading(false);
     }
+  };
 
-    localStorage.setItem(
-      "appointments",
-      JSON.stringify(defaultAppointments)
+  // Fetch appointments when page opens
+  useEffect(() => {
+    fetchAppointments();
+  }, []);
+
+  // ==========================================
+  // SEARCH
+  // ==========================================
+
+  const filteredAppointments = appointments.filter((appointment) => {
+    const patient = String(appointment.patient || "").toLowerCase();
+    const doctor = String(appointment.doctor || "").toLowerCase();
+    const id = String(appointment.id || "").toLowerCase();
+
+    const searchText = search.toLowerCase();
+
+    return (
+      patient.includes(searchText) ||
+      doctor.includes(searchText) ||
+      id.includes(searchText)
     );
-
-    return defaultAppointments;
   });
 
-  const [search, setSearch] = useState("");
+  // ==========================================
+  // CANCEL
+  // ==========================================
 
-  const filteredAppointments = appointments.filter(
-    (appointment) =>
-      appointment.patient
-        .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      appointment.doctor
-        .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      appointment.id
-        .toLowerCase()
-        .includes(search.toLowerCase())
-  );
-
-  const handleCancel = (id) => {
+  const handleCancel = async (id) => {
     const confirmCancel = window.confirm(
       "Are you sure you want to cancel this appointment?"
     );
 
     if (!confirmCancel) return;
 
-    const updated = appointments.map(
-      (appointment) =>
-        appointment.id === id
-          ? {
-              ...appointment,
-              status: "Cancelled",
-            }
-          : appointment
-    );
+    try {
+      const appointment = appointments.find(
+        (item) => item.id === id
+      );
 
-    setAppointments(updated);
+      if (!appointment) return;
 
-    localStorage.setItem(
-      "appointments",
-      JSON.stringify(updated)
-    );
+      await axios.put(
+        `http://localhost:8080/api/appointments/${id}`,
+        {
+          ...appointment,
+          status: "Cancelled",
+        }
+      );
+
+      alert("Appointment cancelled successfully.");
+
+      fetchAppointments();
+
+    } catch (error) {
+      console.error("Cancel appointment error:", error);
+
+      alert("Unable to cancel appointment.");
+    }
   };
+
+  // ==========================================
+  // VIEW
+  // ==========================================
 
   const handleView = (id) => {
     navigate(`/appointments/view/${id}`);
   };
 
+  // ==========================================
+  // EDIT
+  // ==========================================
+
   const handleEdit = (id) => {
     navigate(`/appointments/edit/${id}`);
   };
+
+  // ==========================================
+  // LOADING
+  // ==========================================
+
+  if (loading) {
+    return (
+      <div className="appointments-page">
+
+        <div className="appointments-header">
+
+          <div>
+            <h2>Appointments</h2>
+            <p>Manage patient appointments</p>
+          </div>
+
+        </div>
+
+        <div
+          style={{
+            padding: "40px",
+            textAlign: "center",
+            fontSize: "18px",
+          }}
+        >
+          Fetching appointments...
+        </div>
+
+      </div>
+    );
+  }
+
+  // ==========================================
+  // PAGE
+  // ==========================================
 
   return (
     <div className="appointments-page">
@@ -119,6 +177,23 @@ function Appointments() {
         </button>
 
       </div>
+
+      {/* ERROR */}
+
+      {error && (
+        <div
+          style={{
+            background: "#fee2e2",
+            color: "#b91c1c",
+            padding: "15px",
+            marginBottom: "20px",
+            borderRadius: "8px",
+            fontWeight: "600",
+          }}
+        >
+          {error}
+        </div>
+      )}
 
       {/* SEARCH */}
 
@@ -179,232 +254,236 @@ function Appointments() {
               {filteredAppointments.length === 0 ? (
 
                 <tr>
+
                   <td
                     colSpan="8"
                     className="no-appointments"
                   >
                     No appointments found.
                   </td>
+
                 </tr>
 
               ) : (
 
-                filteredAppointments.map(
-                  (appointment) => (
+                filteredAppointments.map((appointment) => (
 
-                    <tr
-                      key={appointment.id}
-                    >
+                  <tr key={appointment.id}>
 
-                      {/* ID */}
+                    {/* ID */}
 
-                      <td>
-                        <strong className="appointment-id">
-                          {appointment.id}
-                        </strong>
-                      </td>
+                    <td>
 
-                      {/* PATIENT */}
+                      <strong className="appointment-id">
 
-                      <td>
+                        A
+                        {String(
+                          appointment.id
+                        ).padStart(3, "0")}
 
-                        <div className="appointment-person">
+                      </strong>
 
-                          <div className="appointment-avatar">
-                            {appointment.patient.charAt(0)}
-                          </div>
+                    </td>
 
-                          <div>
+                    {/* PATIENT */}
 
-                            <strong>
-                              {appointment.patient}
-                            </strong>
+                    <td>
 
-                            <small>
-                              {appointment.patientId}
-                            </small>
+                      <div className="appointment-person">
 
-                          </div>
+                        <div className="appointment-avatar">
+
+                          {String(
+                            appointment.patient || "?"
+                          ).charAt(0)}
 
                         </div>
-
-                      </td>
-
-                      {/* DOCTOR */}
-
-                      <td>
 
                         <div>
 
                           <strong>
-                            {appointment.doctor}
+                            {appointment.patient}
                           </strong>
 
                           <small>
-                            {appointment.doctorId}
+                            {appointment.patientId}
                           </small>
 
                         </div>
 
-                      </td>
+                      </div>
 
-                      {/* DATE */}
+                    </td>
 
-                      <td>
-                        {appointment.date}
-                      </td>
+                    {/* DOCTOR */}
 
-                      {/* TIME */}
+                    <td>
 
-                      <td>
-                        {appointment.time}
-                      </td>
+                      <div>
 
-                      {/* REASON */}
+                        <strong>
+                          {appointment.doctor}
+                        </strong>
 
-                      <td>
-                        {appointment.reason}
-                      </td>
+                        <small>
+                          {appointment.doctorId}
+                        </small>
 
-                      {/* STATUS */}
+                      </div>
 
-                      <td>
+                    </td>
 
-                        <span
-                          className={
+                    {/* DATE */}
+
+                    <td>
+                      {appointment.date}
+                    </td>
+
+                    {/* TIME */}
+
+                    <td>
+                      {appointment.time}
+                    </td>
+
+                    {/* REASON */}
+
+                    <td>
+                      {appointment.reason}
+                    </td>
+
+                    {/* STATUS */}
+
+                    <td>
+
+                      <span
+                        className={
+                          appointment.status === "Cancelled"
+                            ? "cancelled-status"
+                            : "scheduled-status"
+                        }
+                      >
+                        {appointment.status}
+                      </span>
+
+                    </td>
+
+                    {/* ACTIONS */}
+
+                    <td>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          minWidth: "160px",
+                        }}
+                      >
+
+                        {/* VIEW */}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleView(
+                              appointment.id
+                            )
+                          }
+                          title="View Appointment"
+                          style={{
+                            display: "flex",
+                            width: "40px",
+                            height: "40px",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            background: "#e0f2fe",
+                            border: "1px solid #38bdf8",
+                            borderRadius: "6px",
+                            cursor: "pointer",
+                            fontSize: "18px",
+                          }}
+                        >
+                          👁️
+                        </button>
+
+                        {/* EDIT */}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleEdit(
+                              appointment.id
+                            )
+                          }
+                          title="Edit Appointment"
+                          style={{
+                            display: "flex",
+                            width: "40px",
+                            height: "40px",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            background: "#fef3c7",
+                            border: "1px solid #f59e0b",
+                            borderRadius: "6px",
+                            cursor: "pointer",
+                            fontSize: "18px",
+                          }}
+                        >
+                          ✏️
+                        </button>
+
+                        {/* CANCEL */}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCancel(
+                              appointment.id
+                            )
+                          }
+                          disabled={
                             appointment.status ===
                             "Cancelled"
-                              ? "cancelled-status"
-                              : "scheduled-status"
                           }
-                        >
-                          {appointment.status}
-                        </span>
-
-                      </td>
-
-                      {/* ACTIONS */}
-
-                      <td>
-
-                        <div
+                          title="Cancel Appointment"
                           style={{
                             display: "flex",
                             alignItems: "center",
-                            gap: "8px",
-                            minWidth: "160px",
-                          }}
-                        >
-
-                          {/* VIEW */}
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleView(
-                                appointment.id
-                              )
-                            }
-                            title="View Appointment"
-                            style={{
-                              display: "flex",
-                              width: "40px",
-                              height: "40px",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              background: "#e0f2fe",
-                              border: "1px solid #38bdf8",
-                              borderRadius: "6px",
-                              cursor: "pointer",
-                              fontSize: "18px",
-                              visibility: "visible",
-                              opacity: 1,
-                            }}
-                          >
-                            👁️
-                          </button>
-
-                          {/* EDIT */}
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleEdit(
-                                appointment.id
-                              )
-                            }
-                            title="Edit Appointment"
-                            style={{
-                              display: "flex",
-                              width: "40px",
-                              height: "40px",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              background: "#fef3c7",
-                              border: "1px solid #f59e0b",
-                              borderRadius: "6px",
-                              cursor: "pointer",
-                              fontSize: "18px",
-                              visibility: "visible",
-                              opacity: 1,
-                            }}
-                          >
-                            ✏️
-                          </button>
-
-                          {/* CANCEL */}
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCancel(
-                                appointment.id
-                              )
-                            }
-                            disabled={
+                            justifyContent: "center",
+                            background:
                               appointment.status ===
                               "Cancelled"
-                            }
-                            title="Cancel Appointment"
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              background:
-                                appointment.status ===
-                                "Cancelled"
-                                  ? "#e5e7eb"
-                                  : "#fee2e2",
-                              color:
-                                appointment.status ===
-                                "Cancelled"
-                                  ? "#6b7280"
-                                  : "#b91c1c",
-                              border: "none",
-                              borderRadius: "6px",
-                              padding: "10px 12px",
-                              cursor:
-                                appointment.status ===
-                                "Cancelled"
-                                  ? "not-allowed"
-                                  : "pointer",
-                              fontWeight: "600",
-                            }}
-                          >
-                            {appointment.status ===
-                            "Cancelled"
-                              ? "Cancelled"
-                              : "Cancel"}
-                          </button>
+                                ? "#e5e7eb"
+                                : "#fee2e2",
+                            color:
+                              appointment.status ===
+                              "Cancelled"
+                                ? "#6b7280"
+                                : "#b91c1c",
+                            border: "none",
+                            borderRadius: "6px",
+                            padding: "10px 12px",
+                            cursor:
+                              appointment.status ===
+                              "Cancelled"
+                                ? "not-allowed"
+                                : "pointer",
+                            fontWeight: "600",
+                          }}
+                        >
+                          {appointment.status ===
+                          "Cancelled"
+                            ? "Cancelled"
+                            : "Cancel"}
+                        </button>
 
-                        </div>
+                      </div>
 
-                      </td>
+                    </td>
 
-                    </tr>
+                  </tr>
 
-                  )
-                )
+                ))
 
               )}
 

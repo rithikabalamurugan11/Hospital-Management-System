@@ -1,21 +1,54 @@
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
 import "./Appointments.css";
 
 function AppointmentView() {
   const navigate = useNavigate();
   const { id } = useParams();
 
-  // Get appointments from localStorage
-  const appointments =
-    JSON.parse(localStorage.getItem("appointments")) || [];
+  const [appointment, setAppointment] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-  // Find selected appointment
-  const appointment = appointments.find(
-    (item) => String(item.id) === String(id)
-  );
+  // Load appointment from Spring Boot / MySQL
+  useEffect(() => {
+    fetchAppointment();
+  }, [id]);
+
+  const fetchAppointment = async () => {
+    try {
+      const response = await axios.get(
+        `http://localhost:8080/api/appointments/${id}`
+      );
+
+      setAppointment(response.data);
+    } catch (error) {
+      console.error("Error loading appointment:", error);
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Loading
+  if (loading) {
+    return (
+      <div className="appointments-page">
+        <div className="appointments-header">
+          <div>
+            <h2>Loading Appointment...</h2>
+            <p>
+              Please wait while appointment details are loaded.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Appointment not found
-  if (!appointment) {
+  if (error || !appointment) {
     return (
       <div className="appointments-page">
 
@@ -38,6 +71,8 @@ function AppointmentView() {
       </div>
     );
   }
+
+  const status = appointment.status || "Scheduled";
 
   return (
     <div className="appointments-page">
@@ -76,7 +111,7 @@ function AppointmentView() {
             </h2>
 
             <p>
-              {appointment.status || "Scheduled"}
+              {status}
             </p>
           </div>
 
@@ -131,13 +166,11 @@ function AppointmentView() {
             <span>Status</span>
 
             <strong
-              className={`status ${
-                (appointment.status || "Scheduled")
-                  .toLowerCase()
-                  .replace(/\s+/g, "-")
-              }`}
+              className={`status ${status
+                .toLowerCase()
+                .replace(/\s+/g, "-")}`}
             >
-              {appointment.status || "Scheduled"}
+              {status}
             </strong>
 
           </div>

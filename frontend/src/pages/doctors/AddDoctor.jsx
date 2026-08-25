@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import "./AddDoctor.css";
 
 function AddDoctor() {
@@ -15,6 +16,8 @@ function AddDoctor() {
     fee: "",
   });
 
+  const [loading, setLoading] = useState(false);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -24,43 +27,71 @@ function AddDoctor() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const newDoctor = {
-      id: `D${Date.now().toString().slice(-4)}`,
-      name: formData.name,
-      specialization: formData.specialization,
-      qualification: formData.qualification,
-      phone: formData.phone,
-      email: formData.email,
-      experience: Number(formData.experience),
-      fee: Number(formData.fee),
-      status: "Active",
-    };
+    if (
+      !formData.name.trim() ||
+      !formData.specialization ||
+      !formData.qualification.trim() ||
+      !formData.phone.trim() ||
+      !formData.email.trim() ||
+      !formData.experience ||
+      !formData.fee
+    ) {
+      alert("Please fill all required fields.");
+      return;
+    }
 
-    const existingDoctors =
-      JSON.parse(localStorage.getItem("doctors")) || [];
+    try {
+      setLoading(true);
 
-    const updatedDoctors = [
-      ...existingDoctors,
-      newDoctor,
-    ];
+      const newDoctor = {
+        name: formData.name.trim(),
+        specialization: formData.specialization,
+        qualification: formData.qualification.trim(),
+        phone: formData.phone.trim(),
+        email: formData.email.trim(),
+        experience: Number(formData.experience),
+        fee: Number(formData.fee),
+        status: "Active",
+      };
 
-    localStorage.setItem(
-      "doctors",
-      JSON.stringify(updatedDoctors)
-    );
+      const response = await axios.post(
+        "http://localhost:8080/api/doctors",
+        newDoctor
+      );
 
-    alert("Doctor added successfully!");
+      console.log("Doctor saved:", response.data);
 
-    navigate("/doctors");
+      alert("Doctor added successfully!");
+
+      navigate("/doctors");
+
+    } catch (error) {
+      console.error("Error adding doctor:", error);
+
+      if (error.response) {
+        alert(
+          error.response.data?.message ||
+          "Failed to add doctor."
+        );
+      } else {
+        alert(
+          "Cannot connect to the backend. Make sure Spring Boot is running."
+        );
+      }
+
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="add-doctor-page">
 
       <div className="add-doctor-header">
+
         <div>
           <h2>Add Doctor</h2>
           <p>Register a new doctor</p>
@@ -73,6 +104,7 @@ function AddDoctor() {
         >
           ← Back
         </button>
+
       </div>
 
       <form
@@ -87,7 +119,9 @@ function AddDoctor() {
           <div className="form-grid">
 
             {/* Doctor ID */}
+
             <div className="form-group">
+
               <label>Doctor ID</label>
 
               <input
@@ -95,10 +129,13 @@ function AddDoctor() {
                 value="Auto-generated"
                 disabled
               />
+
             </div>
 
             {/* Doctor Name */}
+
             <div className="form-group">
+
               <label>Doctor Name *</label>
 
               <input
@@ -109,10 +146,13 @@ function AddDoctor() {
                 onChange={handleChange}
                 required
               />
+
             </div>
 
             {/* Specialization */}
+
             <div className="form-group">
+
               <label>Specialization *</label>
 
               <select
@@ -121,6 +161,7 @@ function AddDoctor() {
                 onChange={handleChange}
                 required
               >
+
                 <option value="">
                   Select Specialization
                 </option>
@@ -164,11 +205,15 @@ function AddDoctor() {
                 <option value="Dentist">
                   Dentist
                 </option>
+
               </select>
+
             </div>
 
             {/* Qualification */}
+
             <div className="form-group">
+
               <label>Qualification *</label>
 
               <input
@@ -179,10 +224,13 @@ function AddDoctor() {
                 onChange={handleChange}
                 required
               />
+
             </div>
 
             {/* Phone */}
+
             <div className="form-group">
+
               <label>Phone Number *</label>
 
               <input
@@ -193,10 +241,13 @@ function AddDoctor() {
                 onChange={handleChange}
                 required
               />
+
             </div>
 
             {/* Email */}
+
             <div className="form-group">
+
               <label>Email *</label>
 
               <input
@@ -207,10 +258,13 @@ function AddDoctor() {
                 onChange={handleChange}
                 required
               />
+
             </div>
 
             {/* Experience */}
+
             <div className="form-group">
+
               <label>Experience (Years) *</label>
 
               <input
@@ -222,10 +276,13 @@ function AddDoctor() {
                 onChange={handleChange}
                 required
               />
+
             </div>
 
             {/* Fee */}
+
             <div className="form-group">
+
               <label>Consultation Fee (₹) *</label>
 
               <input
@@ -237,6 +294,7 @@ function AddDoctor() {
                 onChange={handleChange}
                 required
               />
+
             </div>
 
           </div>
@@ -256,8 +314,9 @@ function AddDoctor() {
           <button
             type="submit"
             className="save-btn"
+            disabled={loading}
           >
-            Save Doctor
+            {loading ? "Saving..." : "Save Doctor"}
           </button>
 
         </div>

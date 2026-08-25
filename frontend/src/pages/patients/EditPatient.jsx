@@ -1,35 +1,101 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
 import "./Patients.css";
 
 function EditPatient() {
   const navigate = useNavigate();
   const { id } = useParams();
 
-  const [patients, setPatients] = useState(() => {
-    return JSON.parse(
-      localStorage.getItem("patients")
-    ) || [];
+  const [formData, setFormData] = useState({
+    id: "",
+    name: "",
+    age: "",
+    gender: "",
+    phone: "",
+    bloodGroup: "",
+    status: "Active",
   });
 
-  const patient = patients.find(
-    (item) => item.id === id
-  );
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-  const [formData, setFormData] = useState(
-    patient || {
-      id: "",
-      name: "",
-      age: "",
-      gender: "",
-      phone: "",
-      bloodGroup: "",
-      status: "Active",
+  // Load patient from Spring Boot / MySQL
+  useEffect(() => {
+    fetchPatient();
+  }, [id]);
+
+  const fetchPatient = async () => {
+    try {
+      const response = await axios.get(
+        `http://localhost:8080/api/patients/${id}`
+      );
+
+      setFormData(response.data);
+    } catch (error) {
+      console.error("Error loading patient:", error);
+      setError(true);
+    } finally {
+      setLoading(false);
     }
-  );
+  };
 
-  // If patient doesn't exist
-  if (!patient) {
+  // Handle input changes
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    setFormData((previousData) => ({
+      ...previousData,
+      [name]: value,
+    }));
+  };
+
+  // Save changes to MySQL through Spring Boot
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (
+      !formData.name ||
+      !formData.age ||
+      !formData.gender ||
+      !formData.phone ||
+      !formData.bloodGroup
+    ) {
+      alert("Please fill all required fields.");
+      return;
+    }
+
+    try {
+      await axios.put(
+        `http://localhost:8080/api/patients/${id}`,
+        formData
+      );
+
+      alert("Patient details updated successfully!");
+
+      navigate("/patients");
+    } catch (error) {
+      console.error("Error updating patient:", error);
+      alert("Failed to update patient. Please try again.");
+    }
+  };
+
+  // Loading
+  if (loading) {
+    return (
+      <div className="patients-page">
+        <div className="patients-header">
+          <div>
+            <h2>Loading Patient...</h2>
+            <p>Please wait while patient details are loaded.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Patient not found
+  if (error) {
     return (
       <div className="patients-page">
 
@@ -52,53 +118,6 @@ function EditPatient() {
       </div>
     );
   }
-
-  // Handle input changes
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-
-    setFormData({
-      ...formData,
-      [name]: value,
-    });
-  };
-
-  // Save changes
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    if (
-      !formData.name ||
-      !formData.age ||
-      !formData.gender ||
-      !formData.phone ||
-      !formData.bloodGroup
-    ) {
-      alert("Please fill all required fields.");
-      return;
-    }
-
-    const updatedPatients = patients.map(
-      (item) =>
-        item.id === id
-          ? {
-              ...item,
-              ...formData,
-            }
-          : item
-    );
-
-    setPatients(updatedPatients);
-
-    localStorage.setItem(
-      "patients",
-      JSON.stringify(updatedPatients)
-    );
-
-    alert("Patient details updated successfully!");
-
-    navigate("/patients");
-  };
 
   return (
     <div className="patients-page">
@@ -132,7 +151,7 @@ function EditPatient() {
 
             <input
               type="text"
-              value={formData.id}
+              value={`P${String(formData.id).padStart(3, "0")}`}
               disabled
             />
 
@@ -148,7 +167,7 @@ function EditPatient() {
             <input
               type="text"
               name="name"
-              value={formData.name}
+              value={formData.name || ""}
               onChange={handleChange}
               placeholder="Enter patient name"
             />
@@ -165,7 +184,7 @@ function EditPatient() {
             <input
               type="number"
               name="age"
-              value={formData.age}
+              value={formData.age || ""}
               onChange={handleChange}
               placeholder="Enter age"
             />
@@ -181,7 +200,7 @@ function EditPatient() {
 
             <select
               name="gender"
-              value={formData.gender}
+              value={formData.gender || ""}
               onChange={handleChange}
             >
 
@@ -215,7 +234,7 @@ function EditPatient() {
             <input
               type="tel"
               name="phone"
-              value={formData.phone}
+              value={formData.phone || ""}
               onChange={handleChange}
               placeholder="Enter phone number"
             />
@@ -231,7 +250,7 @@ function EditPatient() {
 
             <select
               name="bloodGroup"
-              value={formData.bloodGroup}
+              value={formData.bloodGroup || ""}
               onChange={handleChange}
             >
 
@@ -261,7 +280,7 @@ function EditPatient() {
 
             <select
               name="status"
-              value={formData.status}
+              value={formData.status || "Active"}
               onChange={handleChange}
             >
 
@@ -283,9 +302,7 @@ function EditPatient() {
             <button
               type="button"
               className="back-btn"
-              onClick={() =>
-                navigate("/patients")
-              }
+              onClick={() => navigate("/patients")}
             >
               Cancel
             </button>

@@ -1,90 +1,104 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import "./Billing.css";
 
 function Billing() {
   const navigate = useNavigate();
 
-  const defaultBills = [
-    {
-      id: "B001",
-      patient: "Rithika B",
-      patientId: "P001",
-      doctor: "Dr. Priya Sharma",
-      doctorId: "D001",
-      consultationFee: 800,
-      medicineCharges: 300,
-      testCharges: 500,
-      otherCharges: 0,
-      total: 1600,
-      paymentStatus: "Paid",
-    },
-    {
-      id: "B002",
-      patient: "Arun Kumar",
-      patientId: "P002",
-      doctor: "Dr. Arun Kumar",
-      doctorId: "D002",
-      consultationFee: 700,
-      medicineCharges: 200,
-      testCharges: 0,
-      otherCharges: 100,
-      total: 1000,
-      paymentStatus: "Pending",
-    },
-  ];
-
-  const [bills, setBills] = useState(() => {
-    const savedBills = localStorage.getItem("bills");
-
-    if (savedBills) {
-      return JSON.parse(savedBills);
-    }
-
-    localStorage.setItem(
-      "bills",
-      JSON.stringify(defaultBills)
-    );
-
-    return defaultBills;
-  });
-
+  const [bills, setBills] = useState([]);
   const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const filteredBills = bills.filter(
-    (bill) =>
-      bill.patient
-        .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      bill.doctor
-        .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      bill.id
-        .toLowerCase()
-        .includes(search.toLowerCase())
-  );
+  // ==========================================
+  // FETCH BILLS FROM SPRING BOOT
+  // ==========================================
 
-  const handleMarkPaid = (id) => {
-    const updatedBills = bills.map((bill) =>
-      bill.id === id
-        ? {
-            ...bill,
-            paymentStatus: "Paid",
-          }
-        : bill
-    );
+  const fetchBills = async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-    setBills(updatedBills);
+      console.log("Fetching bills from backend...");
 
-    localStorage.setItem(
-      "bills",
-      JSON.stringify(updatedBills)
-    );
+      const response = await axios.get(
+        "http://localhost:8080/api/bills"
+      );
 
-    alert("Payment marked as Paid.");
+      console.log("Bills received:", response.data);
+
+      setBills(response.data);
+    } catch (err) {
+      console.error("Error fetching bills:", err);
+
+      setError(
+        "Unable to load bills. Please make sure Spring Boot is running."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleDelete = (id) => {
+  // Fetch bills when page opens
+  useEffect(() => {
+    fetchBills();
+  }, []);
+
+  // ==========================================
+  // SEARCH
+  // ==========================================
+
+  const filteredBills = bills.filter((bill) => {
+    const patient = String(bill.patient || "").toLowerCase();
+    const doctor = String(bill.doctor || "").toLowerCase();
+    const id = String(bill.id || "").toLowerCase();
+
+    return (
+      patient.includes(search.toLowerCase()) ||
+      doctor.includes(search.toLowerCase()) ||
+      id.includes(search.toLowerCase())
+    );
+  });
+
+  // ==========================================
+  // MARK AS PAID
+  // ==========================================
+
+  const handleMarkPaid = async (id) => {
+    const bill = bills.find(
+      (item) => item.id === id
+    );
+
+    if (!bill) return;
+
+    try {
+      await axios.put(
+        `http://localhost:8080/api/bills/${id}`,
+        {
+          ...bill,
+          paymentStatus: "Paid",
+        }
+      );
+
+      alert("Payment marked as Paid.");
+
+      fetchBills();
+    } catch (err) {
+      console.error(
+        "Error updating payment:",
+        err
+      );
+
+      alert("Unable to update payment.");
+    }
+  };
+
+  // ==========================================
+  // DELETE BILL
+  // ==========================================
+
+  const handleDelete = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this bill?"
     );
@@ -93,39 +107,104 @@ function Billing() {
       return;
     }
 
-    const updatedBills = bills.filter(
-      (bill) => bill.id !== id
-    );
+    try {
+      await axios.delete(
+        `http://localhost:8080/api/bills/${id}`
+      );
 
-    setBills(updatedBills);
+      alert("Bill deleted successfully.");
 
-    localStorage.setItem(
-      "bills",
-      JSON.stringify(updatedBills)
-    );
+      fetchBills();
+    } catch (err) {
+      console.error(
+        "Error deleting bill:",
+        err
+      );
+
+      alert("Unable to delete bill.");
+    }
   };
+
+  // ==========================================
+  // LOADING
+  // ==========================================
+
+  if (loading) {
+    return (
+      <div className="billing-page">
+
+        <div className="billing-header">
+          <div>
+            <h2>Billing & Payments</h2>
+            <p>
+              Manage patient bills and payments
+            </p>
+          </div>
+        </div>
+
+        <div
+          style={{
+            padding: "40px",
+            textAlign: "center",
+            fontSize: "18px",
+          }}
+        >
+          Fetching bills...
+        </div>
+
+      </div>
+    );
+  }
+
+  // ==========================================
+  // PAGE
+  // ==========================================
 
   return (
     <div className="billing-page">
 
-      {/* Header */}
+      {/* HEADER */}
+
       <div className="billing-header">
 
         <div>
           <h2>Billing & Payments</h2>
-          <p>Manage patient bills and payments</p>
+
+          <p>
+            Manage patient bills and payments
+          </p>
         </div>
 
         <button
           className="add-bill-btn"
-          onClick={() => navigate("/billing/add")}
+          onClick={() =>
+            navigate("/billing/add")
+          }
         >
           + Create Bill
         </button>
 
       </div>
 
-      {/* Toolbar */}
+      {/* ERROR */}
+
+      {error && (
+        <div
+          style={{
+            background: "#fee2e2",
+            color: "#b91c1c",
+            padding: "15px",
+            marginBottom: "20px",
+            borderRadius: "8px",
+            fontWeight: "600",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {/* TOOLBAR */}
+
       <div className="billing-toolbar">
 
         <div className="search-box">
@@ -144,13 +223,19 @@ function Billing() {
         </div>
 
         <div className="bill-count">
+
           Total Bills:{" "}
-          <strong>{bills.length}</strong>
+
+          <strong>
+            {bills.length}
+          </strong>
+
         </div>
 
       </div>
 
-      {/* Billing Table */}
+      {/* BILLING TABLE */}
+
       <div className="billing-card">
 
         <div className="table-wrapper">
@@ -158,6 +243,7 @@ function Billing() {
           <table className="billing-table">
 
             <thead>
+
               <tr>
                 <th>Bill ID</th>
                 <th>Patient</th>
@@ -170,32 +256,55 @@ function Billing() {
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
+
             </thead>
 
             <tbody>
 
-              {filteredBills.length > 0 ? (
+              {filteredBills.length === 0 ? (
+
+                <tr>
+
+                  <td
+                    colSpan="10"
+                    className="no-bills"
+                  >
+                    No bills found.
+                  </td>
+
+                </tr>
+
+              ) : (
 
                 filteredBills.map((bill) => (
 
                   <tr key={bill.id}>
 
-                    {/* Bill ID */}
+                    {/* BILL ID */}
+
                     <td>
                       <strong className="bill-id">
-                        {bill.id}
+                        B
+                        {String(
+                          bill.id
+                        ).padStart(3, "0")}
                       </strong>
                     </td>
 
-                    {/* Patient */}
+                    {/* PATIENT */}
+
                     <td>
+
                       <div className="bill-person">
 
                         <div className="bill-avatar">
-                          {bill.patient.charAt(0)}
+                          {String(
+                            bill.patient || "?"
+                          ).charAt(0)}
                         </div>
 
                         <div>
+
                           <strong>
                             {bill.patient}
                           </strong>
@@ -203,14 +312,19 @@ function Billing() {
                           <small>
                             {bill.patientId}
                           </small>
+
                         </div>
 
                       </div>
+
                     </td>
 
-                    {/* Doctor */}
+                    {/* DOCTOR */}
+
                     <td>
+
                       <div>
+
                         <strong>
                           {bill.doctor}
                         </strong>
@@ -218,42 +332,53 @@ function Billing() {
                         <small>
                           {bill.doctorId}
                         </small>
+
                       </div>
+
                     </td>
 
-                    {/* Consultation */}
+                    {/* CONSULTATION */}
+
                     <td>
-                      ₹{bill.consultationFee}
+                      ₹{bill.consultationFee || 0}
                     </td>
 
-                    {/* Medicine */}
+                    {/* MEDICINE */}
+
                     <td>
-                      ₹{bill.medicineCharges}
+                      ₹{bill.medicineCharges || 0}
                     </td>
 
-                    {/* Tests */}
+                    {/* TESTS */}
+
                     <td>
-                      ₹{bill.testCharges}
+                      ₹{bill.testCharges || 0}
                     </td>
 
-                    {/* Other */}
+                    {/* OTHER */}
+
                     <td>
-                      ₹{bill.otherCharges}
+                      ₹{bill.otherCharges || 0}
                     </td>
 
-                    {/* Total */}
+                    {/* TOTAL */}
+
                     <td>
+
                       <strong className="bill-total">
-                        ₹{bill.total}
+                        ₹{bill.total || 0}
                       </strong>
+
                     </td>
 
-                    {/* Status */}
+                    {/* STATUS */}
+
                     <td>
 
                       <span
                         className={
-                          bill.paymentStatus === "Paid"
+                          bill.paymentStatus ===
+                          "Paid"
                             ? "paid-status"
                             : "pending-status"
                         }
@@ -263,13 +388,15 @@ function Billing() {
 
                     </td>
 
-                    {/* Actions */}
+                    {/* ACTIONS */}
+
                     <td>
 
                       <div className="bill-actions">
 
                         {bill.paymentStatus ===
                           "Pending" && (
+
                           <button
                             className="pay-btn"
                             onClick={() =>
@@ -280,12 +407,15 @@ function Billing() {
                           >
                             Mark Paid
                           </button>
+
                         )}
 
                         <button
                           className="delete-bill-btn"
                           onClick={() =>
-                            handleDelete(bill.id)
+                            handleDelete(
+                              bill.id
+                            )
                           }
                         >
                           🗑️
@@ -298,19 +428,6 @@ function Billing() {
                   </tr>
 
                 ))
-
-              ) : (
-
-                <tr>
-
-                  <td
-                    colSpan="10"
-                    className="no-bills"
-                  >
-                    No bills found.
-                  </td>
-
-                </tr>
 
               )}
 

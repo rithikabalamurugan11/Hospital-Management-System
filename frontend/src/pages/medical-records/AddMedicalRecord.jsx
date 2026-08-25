@@ -1,17 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import "./AddMedicalRecord.css";
 
 function AddMedicalRecord() {
   const navigate = useNavigate();
 
-  // Get patients from localStorage
-  const patients =
-    JSON.parse(localStorage.getItem("patients")) || [];
-
-  // Get doctors from localStorage
-  const doctors =
-    JSON.parse(localStorage.getItem("doctors")) || [];
+  const [patients, setPatients] = useState([]);
+  const [doctors, setDoctors] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
 
   const [formData, setFormData] = useState({
     patientId: "",
@@ -24,6 +22,31 @@ function AddMedicalRecord() {
     notes: "",
   });
 
+  // Load patients and doctors from backend
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [patientsResponse, doctorsResponse] =
+          await Promise.all([
+            axios.get("http://localhost:8080/api/patients"),
+            axios.get("http://localhost:8080/api/doctors"),
+          ]);
+
+        setPatients(patientsResponse.data);
+        setDoctors(doctorsResponse.data);
+      } catch (error) {
+        console.error("Error loading patients/doctors:", error);
+        alert(
+          "Unable to load patients or doctors. Please make sure the backend is running."
+        );
+      } finally {
+        setLoadingData(false);
+      }
+    };
+
+    loadData();
+  }, []);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -33,10 +56,9 @@ function AddMedicalRecord() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Validation
     if (
       !formData.patientId ||
       !formData.doctorId ||
@@ -50,16 +72,14 @@ function AddMedicalRecord() {
       return;
     }
 
-    // Find selected patient
     const selectedPatient = patients.find(
       (patient) =>
-        patient.id === formData.patientId
+        String(patient.id) === String(formData.patientId)
     );
 
-    // Find selected doctor
     const selectedDoctor = doctors.find(
       (doctor) =>
-        doctor.id === formData.doctorId
+        String(doctor.id) === String(formData.doctorId)
     );
 
     if (!selectedPatient) {
@@ -72,26 +92,12 @@ function AddMedicalRecord() {
       return;
     }
 
-    // Get existing medical records
-    const savedRecords =
-      JSON.parse(
-        localStorage.getItem("medicalRecords")
-      ) || [];
-
-    // Generate new Medical Record ID
-    const newId = `MR${String(
-      savedRecords.length + 1
-    ).padStart(3, "0")}`;
-
-    // Create new record
-    const newRecord = {
-      id: newId,
-
+    const medicalRecord = {
       patient: selectedPatient.name,
-      patientId: selectedPatient.id,
+      patientId: String(selectedPatient.id),
 
       doctor: selectedDoctor.name,
-      doctorId: selectedDoctor.id,
+      doctorId: String(selectedDoctor.id),
 
       diagnosis: formData.diagnosis,
       symptoms: formData.symptoms,
@@ -99,26 +105,65 @@ function AddMedicalRecord() {
       prescription: formData.prescription,
 
       date: formData.date,
-
       notes: formData.notes,
     };
 
-    // Save record
-    const updatedRecords = [
-      ...savedRecords,
-      newRecord,
-    ];
+    try {
+      setLoading(true);
 
-    localStorage.setItem(
-      "medicalRecords",
-      JSON.stringify(updatedRecords)
-    );
+      console.log(
+        "Sending medical record:",
+        medicalRecord
+      );
 
-    alert(
-      "Medical record added successfully!"
-    );
+      const response = await axios.post(
+        "http://localhost:8080/api/medical-records",
+        medicalRecord,
+        {
+          headers: {
+            "Content-Type": "application/json",
+          },
+        }
+      );
 
-    navigate("/medical-records");
+      console.log(
+        "Medical record saved:",
+        response.data
+      );
+
+      alert(
+        "Medical record added successfully!"
+      );
+
+      navigate("/medical-records");
+
+    } catch (error) {
+      console.error(
+        "Error saving medical record:",
+        error
+      );
+
+      if (error.response) {
+        console.error(
+          "Backend response:",
+          error.response.data
+        );
+
+        alert(
+          `Failed to save medical record.\nServer error: ${error.response.status}`
+        );
+      } else if (error.request) {
+        alert(
+          "Cannot connect to backend. Please make sure Spring Boot is running on port 8080."
+        );
+      } else {
+        alert(
+          "Error: " + error.message
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -156,10 +201,14 @@ function AddMedicalRecord() {
                 name="patientId"
                 value={formData.patientId}
                 onChange={handleChange}
+                required
+                disabled={loadingData}
               >
 
                 <option value="">
-                  Select Patient
+                  {loadingData
+                    ? "Loading patients..."
+                    : "Select Patient"}
                 </option>
 
                 {patients.map((patient) => (
@@ -168,7 +217,8 @@ function AddMedicalRecord() {
                     key={patient.id}
                     value={patient.id}
                   >
-                    {patient.name} ({patient.id})
+                    {patient.name} (P
+                    {String(patient.id).padStart(3, "0")})
                   </option>
 
                 ))}
@@ -188,10 +238,14 @@ function AddMedicalRecord() {
                 name="doctorId"
                 value={formData.doctorId}
                 onChange={handleChange}
+                required
+                disabled={loadingData}
               >
 
                 <option value="">
-                  Select Doctor
+                  {loadingData
+                    ? "Loading doctors..."
+                    : "Select Doctor"}
                 </option>
 
                 {doctors.map((doctor) => (
@@ -200,8 +254,10 @@ function AddMedicalRecord() {
                     key={doctor.id}
                     value={doctor.id}
                   >
-                    {doctor.name} -{" "}
-                    {doctor.specialization}
+                    {doctor.name}
+                    {doctor.specialization
+                      ? ` - ${doctor.specialization}`
+                      : ""}
                   </option>
 
                 ))}
@@ -227,6 +283,7 @@ function AddMedicalRecord() {
                 placeholder="Enter diagnosis"
                 value={formData.diagnosis}
                 onChange={handleChange}
+                required
               />
 
             </div>
@@ -242,6 +299,7 @@ function AddMedicalRecord() {
                 name="date"
                 value={formData.date}
                 onChange={handleChange}
+                required
               />
 
             </div>
@@ -261,6 +319,7 @@ function AddMedicalRecord() {
               value={formData.symptoms}
               onChange={handleChange}
               rows="4"
+              required
             />
 
           </div>
@@ -278,6 +337,7 @@ function AddMedicalRecord() {
               value={formData.treatment}
               onChange={handleChange}
               rows="4"
+              required
             />
 
           </div>
@@ -295,6 +355,7 @@ function AddMedicalRecord() {
               value={formData.prescription}
               onChange={handleChange}
               rows="4"
+              required
             />
 
           </div>
@@ -325,6 +386,7 @@ function AddMedicalRecord() {
               onClick={() =>
                 navigate("/medical-records")
               }
+              disabled={loading}
             >
               Cancel
             </button>
@@ -332,8 +394,11 @@ function AddMedicalRecord() {
             <button
               type="submit"
               className="save-medical-record-btn"
+              disabled={loading}
             >
-              Save Medical Record
+              {loading
+                ? "Saving..."
+                : "Save Medical Record"}
             </button>
 
           </div>

@@ -1,39 +1,109 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
 import "./Doctors.css";
 
 function EditDoctor() {
   const navigate = useNavigate();
   const { id } = useParams();
 
-  const [doctors, setDoctors] = useState(() => {
-    return (
-      JSON.parse(
-        localStorage.getItem("doctors")
-      ) || []
-    );
+  const [formData, setFormData] = useState({
+    id: "",
+    name: "",
+    specialization: "",
+    qualification: "",
+    phone: "",
+    email: "",
+    experience: "",
+    fee: "",
+    status: "Active",
   });
 
-  const doctor = doctors.find(
-    (item) => item.id === id
-  );
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-  const [formData, setFormData] = useState(
-    doctor || {
-      id: "",
-      name: "",
-      specialization: "",
-      qualification: "",
-      phone: "",
-      email: "",
-      experience: "",
-      fee: "",
-      status: "Active",
+  // Load doctor from Spring Boot / MySQL
+  useEffect(() => {
+    fetchDoctor();
+  }, [id]);
+
+  const fetchDoctor = async () => {
+    try {
+      const response = await axios.get(
+        `http://localhost:8080/api/doctors/${id}`
+      );
+
+      setFormData(response.data);
+    } catch (error) {
+      console.error("Error loading doctor:", error);
+      setError(true);
+    } finally {
+      setLoading(false);
     }
-  );
+  };
+
+  // Handle input changes
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    setFormData((previousData) => ({
+      ...previousData,
+      [name]: value,
+    }));
+  };
+
+  // Save changes to MySQL
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (
+      !formData.name ||
+      !formData.specialization ||
+      !formData.qualification ||
+      !formData.phone ||
+      !formData.email ||
+      !formData.experience ||
+      !formData.fee
+    ) {
+      alert("Please fill all required fields.");
+      return;
+    }
+
+    try {
+      await axios.put(
+        `http://localhost:8080/api/doctors/${id}`,
+        {
+          ...formData,
+          experience: Number(formData.experience),
+          fee: Number(formData.fee),
+        }
+      );
+
+      alert("Doctor details updated successfully!");
+
+      navigate("/doctors");
+    } catch (error) {
+      console.error("Error updating doctor:", error);
+      alert("Failed to update doctor. Please try again.");
+    }
+  };
+
+  // Loading
+  if (loading) {
+    return (
+      <div className="doctors-page">
+        <div className="doctors-header">
+          <div>
+            <h2>Loading Doctor...</h2>
+            <p>Please wait while doctor details are loaded.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Doctor not found
-  if (!doctor) {
+  if (error) {
     return (
       <div className="doctors-page">
 
@@ -58,63 +128,6 @@ function EditDoctor() {
       </div>
     );
   }
-
-  // Handle input changes
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-
-    setFormData({
-      ...formData,
-      [name]: value,
-    });
-  };
-
-  // Save changes
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    if (
-      !formData.name ||
-      !formData.specialization ||
-      !formData.qualification ||
-      !formData.phone ||
-      !formData.email ||
-      !formData.experience ||
-      !formData.fee
-    ) {
-      alert(
-        "Please fill all required fields."
-      );
-      return;
-    }
-
-    const updatedDoctors = doctors.map(
-      (item) =>
-        item.id === id
-          ? {
-              ...item,
-              ...formData,
-              experience: Number(
-                formData.experience
-              ),
-              fee: Number(formData.fee),
-            }
-          : item
-    );
-
-    setDoctors(updatedDoctors);
-
-    localStorage.setItem(
-      "doctors",
-      JSON.stringify(updatedDoctors)
-    );
-
-    alert(
-      "Doctor details updated successfully!"
-    );
-
-    navigate("/doctors");
-  };
 
   return (
     <div className="doctors-page">
@@ -149,7 +162,7 @@ function EditDoctor() {
 
             <input
               type="text"
-              value={formData.id}
+              value={`D${String(formData.id).padStart(3, "0")}`}
               disabled
             />
 
@@ -165,7 +178,7 @@ function EditDoctor() {
             <input
               type="text"
               name="name"
-              value={formData.name}
+              value={formData.name || ""}
               onChange={handleChange}
               placeholder="Enter doctor name"
             />
@@ -182,7 +195,7 @@ function EditDoctor() {
             <input
               type="text"
               name="specialization"
-              value={formData.specialization}
+              value={formData.specialization || ""}
               onChange={handleChange}
               placeholder="Enter specialization"
             />
@@ -199,7 +212,7 @@ function EditDoctor() {
             <input
               type="text"
               name="qualification"
-              value={formData.qualification}
+              value={formData.qualification || ""}
               onChange={handleChange}
               placeholder="Example: MBBS, MD"
             />
@@ -216,7 +229,7 @@ function EditDoctor() {
             <input
               type="tel"
               name="phone"
-              value={formData.phone}
+              value={formData.phone || ""}
               onChange={handleChange}
               placeholder="Enter phone number"
             />
@@ -233,7 +246,7 @@ function EditDoctor() {
             <input
               type="email"
               name="email"
-              value={formData.email}
+              value={formData.email || ""}
               onChange={handleChange}
               placeholder="Enter email"
             />
@@ -250,7 +263,7 @@ function EditDoctor() {
             <input
               type="number"
               name="experience"
-              value={formData.experience}
+              value={formData.experience ?? ""}
               onChange={handleChange}
               placeholder="Enter experience"
               min="0"
@@ -268,7 +281,7 @@ function EditDoctor() {
             <input
               type="number"
               name="fee"
-              value={formData.fee}
+              value={formData.fee ?? ""}
               onChange={handleChange}
               placeholder="Enter consultation fee"
               min="0"
@@ -285,7 +298,7 @@ function EditDoctor() {
 
             <select
               name="status"
-              value={formData.status}
+              value={formData.status || "Active"}
               onChange={handleChange}
             >
 
@@ -307,9 +320,7 @@ function EditDoctor() {
             <button
               type="button"
               className="back-btn"
-              onClick={() =>
-                navigate("/doctors")
-              }
+              onClick={() => navigate("/doctors")}
             >
               Cancel
             </button>

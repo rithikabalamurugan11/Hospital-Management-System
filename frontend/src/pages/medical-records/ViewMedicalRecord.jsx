@@ -1,23 +1,61 @@
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
 import "./ViewMedicalRecord.css";
 
 function ViewMedicalRecord() {
   const navigate = useNavigate();
   const { id } = useParams();
 
-  // Get medical records
-  const medicalRecords =
-    JSON.parse(
-      localStorage.getItem("medicalRecords")
-    ) || [];
+  const [record, setRecord] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
-  // Find selected record
-  const record = medicalRecords.find(
-    (item) => item.id === id
-  );
+  // Load medical record from Spring Boot / MySQL
+  useEffect(() => {
+    fetchMedicalRecord();
+  }, [id]);
 
-  // Record not found
-  if (!record) {
+  const fetchMedicalRecord = async () => {
+    try {
+      const response = await axios.get(
+        `http://localhost:8080/api/medical-records/${id}`
+      );
+
+      setRecord(response.data);
+    } catch (error) {
+      console.error(
+        "Error loading medical record:",
+        error
+      );
+
+      setNotFound(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Loading
+  if (loading) {
+    return (
+      <div className="view-medical-record-page">
+
+        <div className="record-not-found">
+
+          <h2>Loading Medical Record...</h2>
+
+          <p>
+            Please wait while the record is loaded.
+          </p>
+
+        </div>
+
+      </div>
+    );
+  }
+
+  // Not found
+  if (notFound || !record) {
     return (
       <div className="view-medical-record-page">
 
@@ -122,12 +160,14 @@ function ViewMedicalRecord() {
           <div className="record-person">
 
             <div className="large-avatar patient-avatar-view">
-              {record.patient.charAt(0)}
+              {(record.patient || "?").charAt(0)}
             </div>
 
             <div>
 
-              <h3>{record.patient}</h3>
+              <h3>
+                {record.patient || "Unknown Patient"}
+              </h3>
 
               <p>
                 Patient ID: {record.patientId}
@@ -151,12 +191,14 @@ function ViewMedicalRecord() {
           <div className="record-person">
 
             <div className="large-avatar doctor-avatar-view">
-              {record.doctor.charAt(0)}
+              {(record.doctor || "?").charAt(0)}
             </div>
 
             <div>
 
-              <h3>{record.doctor}</h3>
+              <h3>
+                {record.doctor || "Unknown Doctor"}
+              </h3>
 
               <p>
                 Doctor ID: {record.doctorId}
@@ -182,7 +224,7 @@ function ViewMedicalRecord() {
         <div className="record-content">
 
           <strong>
-            {record.diagnosis}
+            {record.diagnosis || "No diagnosis recorded."}
           </strong>
 
         </div>
@@ -201,7 +243,8 @@ function ViewMedicalRecord() {
         <div className="record-content">
 
           <p>
-            {record.symptoms || "No symptoms recorded."}
+            {record.symptoms ||
+              "No symptoms recorded."}
           </p>
 
         </div>
@@ -220,7 +263,8 @@ function ViewMedicalRecord() {
         <div className="record-content">
 
           <p>
-            {record.treatment || "No treatment recorded."}
+            {record.treatment ||
+              "No treatment recorded."}
           </p>
 
         </div>

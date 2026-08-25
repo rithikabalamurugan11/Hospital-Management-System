@@ -1,105 +1,116 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import "./Doctors.css";
 
 function Doctors() {
   const navigate = useNavigate();
 
-  const defaultDoctors = [
-    {
-      id: "D001",
-      name: "Dr. Priya Sharma",
-      specialization: "Cardiologist",
-      qualification: "MBBS, MD",
-      phone: "9876543201",
-      email: "priya@hospital.com",
-      experience: 10,
-      fee: 800,
-      status: "Active",
-    },
-    {
-      id: "D002",
-      name: "Dr. Arun Kumar",
-      specialization: "Neurologist",
-      qualification: "MBBS, DM",
-      phone: "9876543202",
-      email: "arun@hospital.com",
-      experience: 8,
-      fee: 700,
-      status: "Active",
-    },
-    {
-      id: "D003",
-      name: "Dr. Meena S",
-      specialization: "Dermatologist",
-      qualification: "MBBS, MD",
-      phone: "9876543203",
-      email: "meena@hospital.com",
-      experience: 6,
-      fee: 600,
-      status: "Active",
-    },
-  ];
+  const [doctors, setDoctors] = useState([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
 
-  // Load doctors from localStorage
-  const [doctors, setDoctors] = useState(() => {
-    const savedDoctors =
-      localStorage.getItem("doctors");
+  // ===============================
+  // LOAD DOCTORS FROM BACKEND
+  // ===============================
 
-    if (savedDoctors) {
-      return JSON.parse(savedDoctors);
+  const fetchDoctors = async () => {
+    try {
+      setLoading(true);
+
+      const response = await axios.get(
+        "http://localhost:8080/api/doctors"
+      );
+
+      setDoctors(response.data);
+
+    } catch (error) {
+      console.error("Error fetching doctors:", error);
+
+      alert(
+        "Unable to load doctors. Please make sure the Spring Boot backend is running."
+      );
+
+    } finally {
+      setLoading(false);
     }
+  };
 
-    localStorage.setItem(
-      "doctors",
-      JSON.stringify(defaultDoctors)
+  useEffect(() => {
+    fetchDoctors();
+  }, []);
+
+  // ===============================
+  // SEARCH DOCTORS
+  // ===============================
+
+  const filteredDoctors = doctors.filter((doctor) => {
+
+    const searchText = search.toLowerCase();
+
+    return (
+      (doctor.name || "")
+        .toLowerCase()
+        .includes(searchText) ||
+
+      String(doctor.id || "")
+        .toLowerCase()
+        .includes(searchText) ||
+
+      (doctor.specialization || "")
+        .toLowerCase()
+        .includes(searchText)
     );
-
-    return defaultDoctors;
   });
 
-  const [search, setSearch] = useState("");
+  // ===============================
+  // DELETE DOCTOR
+  // ===============================
 
-  // Search doctors
-  const filteredDoctors = doctors.filter(
-    (doctor) =>
-      doctor.name
-        .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      doctor.id
-        .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      doctor.specialization
-        .toLowerCase()
-        .includes(search.toLowerCase())
-  );
+  const handleDelete = async (id) => {
 
-  // Delete doctor
-  const handleDelete = (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this doctor?"
     );
 
-    if (confirmDelete) {
-      const updatedDoctors = doctors.filter(
-        (doctor) => doctor.id !== id
+    if (!confirmDelete) {
+      return;
+    }
+
+    try {
+
+      await axios.delete(
+        `http://localhost:8080/api/doctors/${id}`
       );
 
-      setDoctors(updatedDoctors);
+      alert("Doctor deleted successfully!");
 
-      localStorage.setItem(
-        "doctors",
-        JSON.stringify(updatedDoctors)
+      fetchDoctors();
+
+    } catch (error) {
+
+      console.error(
+        "Error deleting doctor:",
+        error
       );
+
+      alert("Failed to delete doctor.");
+
     }
   };
 
-  // View doctor
+  // ===============================
+  // VIEW DOCTOR
+  // ===============================
+
   const handleView = (id) => {
     navigate(`/doctors/view/${id}`);
   };
 
-  // Edit doctor
+  // ===============================
+  // EDIT DOCTOR
+  // ===============================
+
   const handleEdit = (id) => {
     navigate(`/doctors/edit/${id}`);
   };
@@ -107,12 +118,18 @@ function Doctors() {
   return (
     <div className="doctors-page">
 
-      {/* Page Header */}
+      {/* ================= HEADER ================= */}
+
       <div className="doctors-header">
 
         <div>
+
           <h2>Doctors</h2>
-          <p>Manage hospital doctors</p>
+
+          <p>
+            Manage hospital doctors
+          </p>
+
         </div>
 
         <button
@@ -126,7 +143,8 @@ function Doctors() {
 
       </div>
 
-      {/* Search */}
+      {/* ================= SEARCH ================= */}
+
       <div className="doctors-toolbar">
 
         <div className="search-box">
@@ -145,13 +163,19 @@ function Doctors() {
         </div>
 
         <div className="doctor-count">
+
           Total Doctors:{" "}
-          <strong>{doctors.length}</strong>
+
+          <strong>
+            {doctors.length}
+          </strong>
+
         </div>
 
       </div>
 
-      {/* Doctor Table */}
+      {/* ================= DOCTOR TABLE ================= */}
+
       <div className="doctors-card">
 
         <div className="table-wrapper">
@@ -161,53 +185,88 @@ function Doctors() {
             <thead>
 
               <tr>
+
                 <th>Doctor ID</th>
+
                 <th>Doctor</th>
+
                 <th>Specialization</th>
+
                 <th>Qualification</th>
+
                 <th>Experience</th>
+
                 <th>Phone</th>
+
                 <th>Fee</th>
+
                 <th>Status</th>
+
                 <th>Actions</th>
+
               </tr>
 
             </thead>
 
             <tbody>
 
-              {filteredDoctors.length > 0 ? (
+              {loading ? (
+
+                <tr>
+
+                  <td
+                    colSpan="9"
+                    className="no-doctors"
+                  >
+                    Loading doctors...
+                  </td>
+
+                </tr>
+
+              ) : filteredDoctors.length > 0 ? (
 
                 filteredDoctors.map((doctor) => (
 
                   <tr key={doctor.id}>
 
                     {/* Doctor ID */}
+
                     <td>
 
                       <strong className="doctor-id">
+
                         {doctor.id}
+
                       </strong>
 
                     </td>
 
                     {/* Doctor */}
+
                     <td>
 
                       <div className="doctor-cell">
 
                         <div className="doctor-avatar">
-                          {doctor.name.charAt(0)}
+
+                          {doctor.name
+                            ? doctor.name.charAt(0)
+                            : "D"}
+
                         </div>
 
                         <div>
 
                           <strong>
+
                             {doctor.name}
+
                           </strong>
 
                           <small>
+
                             {doctor.email}
+
                           </small>
 
                         </div>
@@ -217,45 +276,65 @@ function Doctors() {
                     </td>
 
                     {/* Specialization */}
+
                     <td>
+
                       {doctor.specialization}
+
                     </td>
 
                     {/* Qualification */}
+
                     <td>
+
                       {doctor.qualification}
+
                     </td>
 
                     {/* Experience */}
+
                     <td>
+
                       {doctor.experience} years
+
                     </td>
 
                     {/* Phone */}
+
                     <td>
+
                       {doctor.phone}
+
                     </td>
 
                     {/* Fee */}
+
                     <td>
+
                       ₹{doctor.fee}
+
                     </td>
 
                     {/* Status */}
+
                     <td>
 
                       <span className="doctor-status">
+
                         {doctor.status}
+
                       </span>
 
                     </td>
 
                     {/* Actions */}
+
                     <td>
 
                       <div className="action-buttons">
 
                         {/* View */}
+
                         <button
                           className="view-btn"
                           title="View doctor"
@@ -267,6 +346,7 @@ function Doctors() {
                         </button>
 
                         {/* Edit */}
+
                         <button
                           className="edit-btn"
                           title="Edit doctor"
@@ -278,6 +358,7 @@ function Doctors() {
                         </button>
 
                         {/* Delete */}
+
                         <button
                           className="delete-btn"
                           title="Delete doctor"

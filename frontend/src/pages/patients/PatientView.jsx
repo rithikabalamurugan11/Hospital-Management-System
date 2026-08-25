@@ -1,18 +1,52 @@
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
 import "./Patients.css";
 
 function PatientView() {
   const navigate = useNavigate();
   const { id } = useParams();
 
-  const patients =
-    JSON.parse(localStorage.getItem("patients")) || [];
+  const [patient, setPatient] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-  const patient = patients.find(
-    (item) => item.id === id
-  );
+  // Load patient from Spring Boot / MySQL
+  useEffect(() => {
+    fetchPatient();
+  }, [id]);
 
-  if (!patient) {
+  const fetchPatient = async () => {
+    try {
+      const response = await axios.get(
+        `http://localhost:8080/api/patients/${id}`
+      );
+
+      setPatient(response.data);
+    } catch (error) {
+      console.error("Error loading patient:", error);
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Loading
+  if (loading) {
+    return (
+      <div className="patients-page">
+        <div className="patients-header">
+          <div>
+            <h2>Loading Patient...</h2>
+            <p>Please wait while patient details are loaded.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Patient not found
+  if (error || !patient) {
     return (
       <div className="patients-page">
 
@@ -57,24 +91,31 @@ function PatientView() {
       {/* Patient Details Card */}
       <div className="patients-card patient-details-card">
 
+        {/* Patient Header */}
         <div className="patient-details-header">
 
           <div className="patient-avatar patient-details-avatar">
-            {patient.name.charAt(0)}
+            {(patient.name || "?").charAt(0)}
           </div>
 
           <div>
             <h2>{patient.name}</h2>
-            <p>{patient.id}</p>
+
+            <p>
+              P{String(patient.id).padStart(3, "0")}
+            </p>
           </div>
 
         </div>
 
+        {/* Patient Information */}
         <div className="patient-details-grid">
 
           <div className="detail-item">
             <span>Patient ID</span>
-            <strong>{patient.id}</strong>
+            <strong>
+              P{String(patient.id).padStart(3, "0")}
+            </strong>
           </div>
 
           <div className="detail-item">
@@ -104,6 +145,7 @@ function PatientView() {
 
           <div className="detail-item">
             <span>Status</span>
+
             <strong className="active-status">
               {patient.status}
             </strong>

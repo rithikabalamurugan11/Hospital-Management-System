@@ -1,92 +1,62 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
 import "./Appointments.css";
 
 function EditAppointment() {
   const navigate = useNavigate();
   const { id } = useParams();
 
-  // Get appointments from localStorage
-  const appointments =
-    JSON.parse(localStorage.getItem("appointments")) || [];
-
-  // Find appointment
-  const appointment = appointments.find(
-    (item) => String(item.id) === String(id)
-  );
-
-  // Appointment not found
-  if (!appointment) {
-    return (
-      <div className="appointments-page">
-
-        <div className="appointments-header">
-          <div>
-            <h2>Appointment Not Found</h2>
-            <p>
-              The requested appointment does not exist.
-            </p>
-          </div>
-        </div>
-
-        <button
-          className="add-appointment-btn"
-          onClick={() => navigate("/appointments")}
-        >
-          ← Back to Appointments
-        </button>
-
-      </div>
-    );
-  }
-
-  return (
-    <EditAppointmentForm
-      appointment={appointment}
-      appointments={appointments}
-      navigate={navigate}
-    />
-  );
-}
-
-
-// ============================================
-// EDIT APPOINTMENT FORM
-// ============================================
-
-function EditAppointmentForm({
-  appointment,
-  appointments,
-  navigate,
-}) {
-  const [patient, setPatient] = useState(
-    appointment.patient || ""
-  );
-
-  const [doctor, setDoctor] = useState(
-    appointment.doctor || ""
-  );
-
-  const [date, setDate] = useState(
-    appointment.date || ""
-  );
-
-  const [time, setTime] = useState(
-    appointment.time || ""
-  );
-
-  const [reason, setReason] = useState(
-    appointment.reason || ""
-  );
-
-  const [status, setStatus] = useState(
-    appointment.status || "Scheduled"
-  );
-
+  const [appointment, setAppointment] = useState(null);
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [patient, setPatient] = useState("");
+  const [doctor, setDoctor] = useState("");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [reason, setReason] = useState("");
+  const [status, setStatus] = useState("Scheduled");
+
+  // Load appointment from Spring Boot / MySQL
+  useEffect(() => {
+    fetchAppointment();
+  }, [id]);
+
+  const fetchAppointment = async () => {
+    try {
+      const response = await axios.get(
+        `http://localhost:8080/api/appointments/${id}`
+      );
+
+      const data = response.data;
+
+      setAppointment(data);
+      setPatient(data.patient || "");
+      setDoctor(data.doctor || "");
+      setDate(data.date || "");
+      setTime(data.time || "");
+      setReason(data.reason || "");
+      setStatus(data.status || "Scheduled");
+
+      // Load all appointments for duplicate checking
+      const allAppointmentsResponse = await axios.get(
+        "http://localhost:8080/api/appointments"
+      );
+
+      setAppointments(allAppointmentsResponse.data);
+
+    } catch (error) {
+      console.error("Error loading appointment:", error);
+      setError("Unable to load appointment.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Update appointment
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     setError("");
@@ -99,17 +69,14 @@ function EditAppointmentForm({
       !time ||
       !reason
     ) {
-      setError(
-        "Please fill in all required fields."
-      );
-
+      setError("Please fill in all required fields.");
       return;
     }
 
     // Check duplicate appointment
     const duplicate = appointments.find(
       (item) =>
-        item.id !== appointment.id &&
+        String(item.id) !== String(appointment.id) &&
         item.doctor === doctor &&
         item.date === date &&
         item.time === time &&
@@ -120,36 +87,85 @@ function EditAppointmentForm({
       setError(
         "This doctor already has an appointment at this date and time."
       );
-
       return;
     }
 
-    // Update appointment
-    const updatedAppointments =
-      appointments.map((item) =>
-        item.id === appointment.id
-          ? {
-              ...item,
-              patient,
-              doctor,
-              date,
-              time,
-              reason,
-              status,
-            }
-          : item
+    try {
+      await axios.put(
+        `http://localhost:8080/api/appointments/${id}`,
+        {
+          ...appointment,
+          patient,
+          doctor,
+          date,
+          time,
+          reason,
+          status,
+        }
       );
 
-    // Save
-    localStorage.setItem(
-      "appointments",
-      JSON.stringify(updatedAppointments)
-    );
+      alert("Appointment updated successfully!");
 
-    alert("Appointment updated successfully!");
+      navigate("/appointments");
 
-    navigate("/appointments");
+    } catch (error) {
+      console.error(
+        "Error updating appointment:",
+        error
+      );
+
+      setError(
+        "Failed to update appointment. Please try again."
+      );
+    }
   };
+
+  // Loading
+  if (loading) {
+    return (
+      <div className="appointments-page">
+
+        <div className="appointments-header">
+          <div>
+            <h2>Loading Appointment...</h2>
+            <p>
+              Please wait while appointment details are loaded.
+            </p>
+          </div>
+        </div>
+
+      </div>
+    );
+  }
+
+  // Appointment not found
+  if (!appointment) {
+    return (
+      <div className="appointments-page">
+
+        <div className="appointments-header">
+
+          <div>
+            <h2>Appointment Not Found</h2>
+            <p>
+              The requested appointment does not exist.
+            </p>
+          </div>
+
+        </div>
+
+        <button
+          className="add-appointment-btn"
+          onClick={() =>
+            navigate("/appointments")
+          }
+        >
+          ← Back to Appointments
+        </button>
+
+      </div>
+    );
+  }
 
   return (
     <div className="appointments-page">
@@ -477,9 +493,10 @@ function convertToTimeInput(time) {
     hours = 0;
   }
 
-  return `${String(hours).padStart(2, "0")}:${String(
-    minutes
-  ).padStart(2, "0")}`;
+  return `${String(hours).padStart(
+    2,
+    "0"
+  )}:${String(minutes).padStart(2, "0")}`;
 }
 
 

@@ -1,17 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import "./AddAppointment.css";
 
 function AddAppointment() {
   const navigate = useNavigate();
 
-  // Get registered patients
-  const patients =
-    JSON.parse(localStorage.getItem("patients")) || [];
-
-  // Get registered doctors
-  const doctors =
-    JSON.parse(localStorage.getItem("doctors")) || [];
+  const [patients, setPatients] = useState([]);
+  const [doctors, setDoctors] = useState([]);
 
   const [formData, setFormData] = useState({
     patientId: "",
@@ -21,7 +17,38 @@ function AddAppointment() {
     reason: "",
   });
 
-  // Handle input changes
+  // ===============================
+  // LOAD PATIENTS AND DOCTORS
+  // ===============================
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const [patientsResponse, doctorsResponse] =
+          await Promise.all([
+            axios.get("http://localhost:8080/api/patients"),
+            axios.get("http://localhost:8080/api/doctors"),
+          ]);
+
+        setPatients(patientsResponse.data);
+        setDoctors(doctorsResponse.data);
+
+      } catch (error) {
+        console.error("Error loading patients/doctors:", error);
+
+        alert(
+          "Unable to connect to the backend. Please make sure Spring Boot is running."
+        );
+      }
+    };
+
+    fetchData();
+  }, []);
+
+  // ===============================
+  // HANDLE INPUT
+  // ===============================
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -31,50 +58,13 @@ function AddAppointment() {
     }));
   };
 
-  // Handle patient selection
-  const handlePatientChange = (e) => {
-    setFormData((prev) => ({
-      ...prev,
-      patientId: e.target.value,
-    }));
-  };
+  // ===============================
+  // CONVERT TIME
+  // ===============================
 
-  // Handle doctor selection
-  const handleDoctorChange = (e) => {
-    setFormData((prev) => ({
-      ...prev,
-      doctorId: e.target.value,
-    }));
-  };
-
-  // Convert time such as "10:00 AM" to "10:00"
-  const convertTo24Hour = (time) => {
+  const convertTo12Hour = (time) => {
     if (!time) return "";
 
-    // If already in 24-hour format
-    if (!time.includes("AM") && !time.includes("PM")) {
-      return time;
-    }
-
-    const [timePart, modifier] = time.split(" ");
-
-    let [hours, minutes] = timePart.split(":");
-
-    hours = parseInt(hours, 10);
-
-    if (modifier === "PM" && hours !== 12) {
-      hours += 12;
-    }
-
-    if (modifier === "AM" && hours === 12) {
-      hours = 0;
-    }
-
-    return `${String(hours).padStart(2, "0")}:${minutes}`;
-  };
-
-  // Convert "10:00" to "10:00 AM"
-  const convertTo12Hour = (time) => {
     const [hours, minutes] = time.split(":");
 
     let hour = parseInt(hours, 10);
@@ -90,11 +80,14 @@ function AddAppointment() {
     return `${String(hour).padStart(2, "0")}:${minutes} ${period}`;
   };
 
-  // Book appointment
-  const handleSubmit = (e) => {
+  // ===============================
+  // BOOK APPOINTMENT
+  // ===============================
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Required field validation
+    // Required validation
     if (
       !formData.patientId ||
       !formData.doctorId ||
@@ -106,14 +99,16 @@ function AddAppointment() {
       return;
     }
 
-    // Find selected patient
+    // Find patient
     const selectedPatient = patients.find(
-      (patient) => patient.id === formData.patientId
+      (patient) =>
+        String(patient.id) === String(formData.patientId)
     );
 
-    // Find selected doctor
+    // Find doctor
     const selectedDoctor = doctors.find(
-      (doctor) => doctor.id === formData.doctorId
+      (doctor) =>
+        String(doctor.id) === String(formData.doctorId)
     );
 
     if (!selectedPatient) {
@@ -126,147 +121,168 @@ function AddAppointment() {
       return;
     }
 
-    // Get existing appointments
-    const savedAppointments =
-      JSON.parse(localStorage.getItem("appointments")) || [];
+    try {
+      // ===============================
+      // CHECK EXISTING APPOINTMENTS
+      // ===============================
 
-    /*
-      ---------------------------------------
-      DOCTOR DOUBLE-BOOKING CHECK
-      ---------------------------------------
-    */
-
-    const doctorAlreadyBooked = savedAppointments.some(
-      (appointment) => {
-        const existingTime = convertTo24Hour(
-          appointment.time
-        );
-
-        return (
-          appointment.doctorId === selectedDoctor.id &&
-          appointment.date === formData.date &&
-          existingTime === formData.time &&
-          appointment.status !== "Cancelled"
-        );
-      }
-    );
-
-    if (doctorAlreadyBooked) {
-      alert(
-        `${selectedDoctor.name} already has an appointment at the selected date and time. Please choose another time.`
+      const appointmentsResponse = await axios.get(
+        "http://localhost:8080/api/appointments"
       );
 
-      return;
-    }
+      const existingAppointments =
+        appointmentsResponse.data;
 
-    /*
-      ---------------------------------------
-      PATIENT DOUBLE-BOOKING CHECK
-      ---------------------------------------
-    */
+      // ===============================
+      // DOCTOR DOUBLE BOOKING
+      // ===============================
 
-    const patientAlreadyBooked = savedAppointments.some(
-      (appointment) => {
-        const existingTime = convertTo24Hour(
-          appointment.time
+      const doctorAlreadyBooked =
+        existingAppointments.some((appointment) => {
+
+          return (
+            String(appointment.doctorId) ===
+              String(selectedDoctor.id) &&
+            appointment.date === formData.date &&
+            appointment.time ===
+              convertTo12Hour(formData.time) &&
+            appointment.status !== "Cancelled"
+          );
+        });
+
+      if (doctorAlreadyBooked) {
+        alert(
+          `${selectedDoctor.name} already has an appointment at the selected date and time. Please choose another time.`
         );
 
-        return (
-          appointment.patientId === selectedPatient.id &&
-          appointment.date === formData.date &&
-          existingTime === formData.time &&
-          appointment.status !== "Cancelled"
-        );
+        return;
       }
-    );
 
-    if (patientAlreadyBooked) {
-      alert(
-        `${selectedPatient.name} already has an appointment at the selected date and time. Please choose another time.`
+      // ===============================
+      // PATIENT DOUBLE BOOKING
+      // ===============================
+
+      const patientAlreadyBooked =
+        existingAppointments.some((appointment) => {
+
+          return (
+            String(appointment.patientId) ===
+              String(selectedPatient.id) &&
+            appointment.date === formData.date &&
+            appointment.time ===
+              convertTo12Hour(formData.time) &&
+            appointment.status !== "Cancelled"
+          );
+        });
+
+      if (patientAlreadyBooked) {
+        alert(
+          `${selectedPatient.name} already has an appointment at the selected date and time. Please choose another time.`
+        );
+
+        return;
+      }
+
+      // ===============================
+      // CREATE APPOINTMENT
+      // ===============================
+
+      const newAppointment = {
+        patient: selectedPatient.name,
+        patientId: String(selectedPatient.id),
+
+        doctor: selectedDoctor.name,
+        doctorId: String(selectedDoctor.id),
+
+        date: formData.date,
+
+        time: convertTo12Hour(formData.time),
+
+        reason: formData.reason.trim(),
+
+        status: "Scheduled",
+      };
+
+      // ===============================
+      // SEND TO SPRING BOOT
+      // ===============================
+
+      await axios.post(
+        "http://localhost:8080/api/appointments",
+        newAppointment
       );
 
-      return;
+      alert("Appointment booked successfully!");
+
+      navigate("/appointments");
+
+    } catch (error) {
+
+      console.error(
+        "Appointment booking error:",
+        error
+      );
+
+      if (error.response) {
+
+        console.error(
+          "Backend response:",
+          error.response.data
+        );
+
+        alert(
+          `Failed to book appointment.\n\nBackend error: ${
+            error.response.data?.message ||
+            error.response.statusText ||
+            "Unknown error"
+          }`
+        );
+
+      } else if (error.request) {
+
+        alert(
+          "Unable to connect to the backend. Please make sure Spring Boot is running."
+        );
+
+      } else {
+
+        alert(
+          "Something went wrong while booking the appointment."
+        );
+      }
     }
-
-    /*
-      ---------------------------------------
-      CREATE NEW APPOINTMENT
-      ---------------------------------------
-    */
-
-    const newAppointment = {
-      id: `A${String(savedAppointments.length + 1).padStart(
-        3,
-        "0"
-      )}`,
-
-      patient: selectedPatient.name,
-
-      patientId: selectedPatient.id,
-
-      doctor: selectedDoctor.name,
-
-      doctorId: selectedDoctor.id,
-
-      date: formData.date,
-
-      time: convertTo12Hour(formData.time),
-
-      reason: formData.reason.trim(),
-
-      status: "Scheduled",
-    };
-
-    /*
-      ---------------------------------------
-      SAVE APPOINTMENT
-      ---------------------------------------
-    */
-
-    const updatedAppointments = [
-      ...savedAppointments,
-      newAppointment,
-    ];
-
-    localStorage.setItem(
-      "appointments",
-      JSON.stringify(updatedAppointments)
-    );
-
-    alert("Appointment booked successfully!");
-
-    // Go back to appointment list
-    navigate("/appointments");
   };
 
   return (
     <div className="add-appointment-page">
 
-      {/* ================= HEADER ================= */}
+      {/* HEADER */}
 
       <div className="add-appointment-header">
 
         <div>
+
           <h2>Book New Appointment</h2>
 
           <p>
             Schedule an appointment for a patient
           </p>
+
         </div>
 
       </div>
 
-      {/* ================= FORM CARD ================= */}
+      {/* FORM */}
 
       <div className="add-appointment-card">
 
         <form onSubmit={handleSubmit}>
 
-          {/* ================= PATIENT & DOCTOR ================= */}
+          {/* PATIENT + DOCTOR */}
 
           <div className="form-row">
 
-            {/* Patient */}
+            {/* PATIENT */}
 
             <div className="form-group">
 
@@ -291,7 +307,8 @@ function AddAppointment() {
               <select
                 name="patientId"
                 value={formData.patientId}
-                onChange={handlePatientChange}
+                onChange={handleChange}
+                required
               >
 
                 <option value="">
@@ -323,7 +340,7 @@ function AddAppointment() {
 
             </div>
 
-            {/* Doctor */}
+            {/* DOCTOR */}
 
             <div className="form-group">
 
@@ -334,7 +351,8 @@ function AddAppointment() {
               <select
                 name="doctorId"
                 value={formData.doctorId}
-                onChange={handleDoctorChange}
+                onChange={handleChange}
+                required
               >
 
                 <option value="">
@@ -369,11 +387,11 @@ function AddAppointment() {
 
           </div>
 
-          {/* ================= DATE & TIME ================= */}
+          {/* DATE + TIME */}
 
           <div className="form-row">
 
-            {/* Date */}
+            {/* DATE */}
 
             <div className="form-group">
 
@@ -386,11 +404,12 @@ function AddAppointment() {
                 name="date"
                 value={formData.date}
                 onChange={handleChange}
+                required
               />
 
             </div>
 
-            {/* Time */}
+            {/* TIME */}
 
             <div className="form-group">
 
@@ -403,13 +422,14 @@ function AddAppointment() {
                 name="time"
                 value={formData.time}
                 onChange={handleChange}
+                required
               />
 
             </div>
 
           </div>
 
-          {/* ================= REASON ================= */}
+          {/* REASON */}
 
           <div className="form-group">
 
@@ -423,11 +443,12 @@ function AddAppointment() {
               value={formData.reason}
               onChange={handleChange}
               rows="4"
-            ></textarea>
+              required
+            />
 
           </div>
 
-          {/* ================= BUTTONS ================= */}
+          {/* BUTTONS */}
 
           <div className="form-actions">
 

@@ -1,88 +1,68 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import "./Patients.css";
 
 function Patients() {
   const navigate = useNavigate();
 
-  // Default patients
-  const defaultPatients = [
-    {
-      id: "P001",
-      name: "Rithika B",
-      age: 21,
-      gender: "Female",
-      phone: "9876543210",
-      bloodGroup: "O+",
-      status: "Active",
-    },
-    {
-      id: "P002",
-      name: "Arun Kumar",
-      age: 35,
-      gender: "Male",
-      phone: "9876543211",
-      bloodGroup: "B+",
-      status: "Active",
-    },
-    {
-      id: "P003",
-      name: "Meena S",
-      age: 28,
-      gender: "Female",
-      phone: "9876543212",
-      bloodGroup: "A+",
-      status: "Active",
-    },
-  ];
-
-  // Load patients from localStorage
-  const [patients, setPatients] = useState(() => {
-    const savedPatients = localStorage.getItem("patients");
-
-    if (savedPatients) {
-      return JSON.parse(savedPatients);
-    }
-
-    localStorage.setItem(
-      "patients",
-      JSON.stringify(defaultPatients)
-    );
-
-    return defaultPatients;
-  });
-
+  const [patients, setPatients] = useState([]);
   const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  // Load patients from Spring Boot / MySQL
+  useEffect(() => {
+    fetchPatients();
+  }, []);
+
+  const fetchPatients = async () => {
+    try {
+      const response = await axios.get(
+        "http://localhost:8080/api/patients"
+      );
+
+      setPatients(response.data);
+    } catch (error) {
+      console.error("Error loading patients:", error);
+      alert("Unable to load patients. Please make sure the backend is running.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Search patients
   const filteredPatients = patients.filter(
     (patient) =>
-      patient.name
+      (patient.name || "")
         .toLowerCase()
         .includes(search.toLowerCase()) ||
-      patient.id
+      String(patient.id || "")
         .toLowerCase()
         .includes(search.toLowerCase()) ||
-      patient.phone.includes(search)
+      (patient.phone || "").includes(search)
   );
 
   // Delete patient
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this patient?"
     );
 
-    if (confirmDelete) {
-      const updatedPatients = patients.filter(
-        (patient) => patient.id !== id
+    if (!confirmDelete) return;
+
+    try {
+      await axios.delete(
+        `http://localhost:8080/api/patients/${id}`
       );
 
-      setPatients(updatedPatients);
-
-      localStorage.setItem(
-        "patients",
-        JSON.stringify(updatedPatients)
+      setPatients(
+        patients.filter((patient) => patient.id !== id)
       );
+
+      alert("Patient deleted successfully!");
+    } catch (error) {
+      console.error("Error deleting patient:", error);
+      alert("Failed to delete patient.");
     }
   };
 
@@ -127,9 +107,7 @@ function Patients() {
             type="text"
             placeholder="Search by name, patient ID or phone..."
             value={search}
-            onChange={(e) =>
-              setSearch(e.target.value)
-            }
+            onChange={(e) => setSearch(e.target.value)}
           />
 
         </div>
@@ -149,7 +127,6 @@ function Patients() {
           <table className="patients-table">
 
             <thead>
-
               <tr>
                 <th>Patient ID</th>
                 <th>Patient</th>
@@ -160,12 +137,19 @@ function Patients() {
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
-
             </thead>
 
             <tbody>
 
-              {filteredPatients.length > 0 ? (
+              {loading ? (
+
+                <tr>
+                  <td colSpan="8" className="no-patients">
+                    Loading patients...
+                  </td>
+                </tr>
+
+              ) : filteredPatients.length > 0 ? (
 
                 filteredPatients.map((patient) => (
 
@@ -173,20 +157,17 @@ function Patients() {
 
                     {/* Patient ID */}
                     <td>
-
                       <strong className="patient-id">
-                        {patient.id}
+                        P{String(patient.id).padStart(3, "0")}
                       </strong>
-
                     </td>
 
                     {/* Patient Name */}
                     <td>
-
                       <div className="patient-cell">
 
                         <div className="patient-avatar">
-                          {patient.name.charAt(0)}
+                          {(patient.name || "?").charAt(0)}
                         </div>
 
                         <span>
@@ -194,7 +175,6 @@ function Patients() {
                         </span>
 
                       </div>
-
                     </td>
 
                     {/* Age */}
@@ -214,20 +194,16 @@ function Patients() {
 
                     {/* Blood Group */}
                     <td>
-
                       <span className="blood-group">
                         {patient.bloodGroup}
                       </span>
-
                     </td>
 
                     {/* Status */}
                     <td>
-
                       <span className="active-status">
                         {patient.status}
                       </span>
-
                     </td>
 
                     {/* Actions */}
@@ -279,14 +255,12 @@ function Patients() {
               ) : (
 
                 <tr>
-
                   <td
                     colSpan="8"
                     className="no-patients"
                   >
                     No patients found.
                   </td>
-
                 </tr>
 
               )}

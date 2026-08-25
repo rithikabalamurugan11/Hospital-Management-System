@@ -1,17 +1,28 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import "./AddBill.css";
 
 function AddBill() {
   const navigate = useNavigate();
 
-  // Get registered patients
+  // ==========================================
+  // GET REGISTERED PATIENTS
+  // ==========================================
+
   const patients =
     JSON.parse(localStorage.getItem("patients")) || [];
 
-  // Get registered doctors
+  // ==========================================
+  // GET REGISTERED DOCTORS
+  // ==========================================
+
   const doctors =
     JSON.parse(localStorage.getItem("doctors")) || [];
+
+  // ==========================================
+  // FORM DATA
+  // ==========================================
 
   const [formData, setFormData] = useState({
     patientId: "",
@@ -22,7 +33,10 @@ function AddBill() {
     paymentStatus: "Pending",
   });
 
-  // Handle input changes
+  // ==========================================
+  // HANDLE INPUT CHANGE
+  // ==========================================
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -32,17 +46,26 @@ function AddBill() {
     }));
   };
 
-  // Find selected doctor
+  // ==========================================
+  // FIND SELECTED DOCTOR
+  // ==========================================
+
   const selectedDoctor = doctors.find(
     (doctor) => doctor.id === formData.doctorId
   );
 
-  // Consultation fee
+  // ==========================================
+  // CONSULTATION FEE
+  // ==========================================
+
   const consultationFee = selectedDoctor
-    ? Number(selectedDoctor.fee)
+    ? Number(selectedDoctor.fee) || 0
     : 0;
 
-  // Convert charges to numbers
+  // ==========================================
+  // OTHER CHARGES
+  // ==========================================
+
   const medicineCharges =
     Number(formData.medicineCharges) || 0;
 
@@ -52,22 +75,30 @@ function AddBill() {
   const otherCharges =
     Number(formData.otherCharges) || 0;
 
-  // Calculate total
+  // ==========================================
+  // TOTAL AMOUNT
+  // ==========================================
+
   const total =
     consultationFee +
     medicineCharges +
     testCharges +
     otherCharges;
 
-  // Submit bill
-  const handleSubmit = (e) => {
+  // ==========================================
+  // CREATE BILL
+  // ==========================================
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
+    // Check patient and doctor
     if (!formData.patientId || !formData.doctorId) {
       alert("Please select a patient and doctor.");
       return;
     }
 
+    // Find patient
     const selectedPatient = patients.find(
       (patient) => patient.id === formData.patientId
     );
@@ -77,22 +108,17 @@ function AddBill() {
       return;
     }
 
+    // Check doctor
     if (!selectedDoctor) {
       alert("Please select a valid doctor.");
       return;
     }
 
-    // Get existing bills
-    const savedBills =
-      JSON.parse(localStorage.getItem("bills")) || [];
+    // ==========================================
+    // BILL OBJECT
+    // ==========================================
 
-    // Create new bill
     const newBill = {
-      id: `B${String(savedBills.length + 1).padStart(
-        3,
-        "0"
-      )}`,
-
       patient: selectedPatient.name,
       patientId: selectedPatient.id,
 
@@ -100,11 +126,8 @@ function AddBill() {
       doctorId: selectedDoctor.id,
 
       consultationFee: consultationFee,
-
       medicineCharges: medicineCharges,
-
       testCharges: testCharges,
-
       otherCharges: otherCharges,
 
       total: total,
@@ -112,47 +135,89 @@ function AddBill() {
       paymentStatus: formData.paymentStatus,
     };
 
-    // Save bill
-    const updatedBills = [
-      ...savedBills,
-      newBill,
-    ];
+    // ==========================================
+    // SEND BILL TO SPRING BOOT
+    // ==========================================
 
-    localStorage.setItem(
-      "bills",
-      JSON.stringify(updatedBills)
-    );
+    try {
+      console.log(
+        "Sending bill to backend:",
+        newBill
+      );
 
-    alert("Bill created successfully!");
+      const response = await axios.post(
+        "http://localhost:8080/api/bills",
+        newBill
+      );
 
-    navigate("/billing");
+      console.log(
+        "Bill saved successfully:",
+        response.data
+      );
+
+      alert("Bill created successfully!");
+
+      // Go to billing page
+      navigate("/billing");
+
+    } catch (error) {
+      console.error(
+        "Error creating bill:",
+        error
+      );
+
+      if (error.response) {
+        console.error(
+          "Backend response:",
+          error.response.data
+        );
+      }
+
+      alert(
+        "Unable to create bill. Please make sure Spring Boot is running."
+      );
+    }
   };
+
+  // ==========================================
+  // PAGE
+  // ==========================================
 
   return (
     <div className="add-bill-page">
 
-      {/* Header */}
+      {/* HEADER */}
+
       <div className="add-bill-header">
 
         <div>
-          <h2>Create New Bill</h2>
+
+          <h2>
+            Create New Bill
+          </h2>
 
           <p>
             Create a bill for a patient
           </p>
+
         </div>
 
       </div>
 
-      {/* Form Card */}
+      {/* FORM CARD */}
+
       <div className="add-bill-card">
 
         <form onSubmit={handleSubmit}>
 
-          {/* Patient and Doctor */}
+          {/* ==================================
+              PATIENT AND DOCTOR
+          ================================== */}
+
           <div className="form-row">
 
-            {/* Patient */}
+            {/* PATIENT */}
+
             <div className="form-group">
 
               <label>
@@ -194,7 +259,8 @@ function AddBill() {
 
             </div>
 
-            {/* Doctor */}
+            {/* DOCTOR */}
+
             <div className="form-group">
 
               <label>
@@ -239,7 +305,10 @@ function AddBill() {
 
           </div>
 
-          {/* Consultation Fee */}
+          {/* ==================================
+              CONSULTATION FEE
+          ================================== */}
+
           <div className="form-group">
 
             <label>
@@ -255,10 +324,14 @@ function AddBill() {
 
           </div>
 
-          {/* Additional Charges */}
+          {/* ==================================
+              MEDICINE AND TEST CHARGES
+          ================================== */}
+
           <div className="form-row">
 
-            {/* Medicine */}
+            {/* MEDICINE */}
+
             <div className="form-group">
 
               <label>
@@ -276,7 +349,8 @@ function AddBill() {
 
             </div>
 
-            {/* Tests */}
+            {/* TEST */}
+
             <div className="form-group">
 
               <label>
@@ -296,7 +370,10 @@ function AddBill() {
 
           </div>
 
-          {/* Other Charges */}
+          {/* ==================================
+              OTHER CHARGES
+          ================================== */}
+
           <div className="form-group">
 
             <label>
@@ -314,10 +391,14 @@ function AddBill() {
 
           </div>
 
-          {/* Total */}
+          {/* ==================================
+              BILL SUMMARY
+          ================================== */}
+
           <div className="bill-summary">
 
             <div className="summary-row">
+
               <span>
                 Consultation Fee
               </span>
@@ -325,9 +406,11 @@ function AddBill() {
               <strong>
                 ₹{consultationFee}
               </strong>
+
             </div>
 
             <div className="summary-row">
+
               <span>
                 Medicine Charges
               </span>
@@ -335,9 +418,11 @@ function AddBill() {
               <strong>
                 ₹{medicineCharges}
               </strong>
+
             </div>
 
             <div className="summary-row">
+
               <span>
                 Test / Lab Charges
               </span>
@@ -345,9 +430,11 @@ function AddBill() {
               <strong>
                 ₹{testCharges}
               </strong>
+
             </div>
 
             <div className="summary-row">
+
               <span>
                 Other Charges
               </span>
@@ -355,9 +442,11 @@ function AddBill() {
               <strong>
                 ₹{otherCharges}
               </strong>
+
             </div>
 
             <div className="summary-total">
+
               <span>
                 Total Amount
               </span>
@@ -365,11 +454,15 @@ function AddBill() {
               <strong>
                 ₹{total}
               </strong>
+
             </div>
 
           </div>
 
-          {/* Payment Status */}
+          {/* ==================================
+              PAYMENT STATUS
+          ================================== */}
+
           <div className="form-group">
 
             <label>
@@ -394,7 +487,10 @@ function AddBill() {
 
           </div>
 
-          {/* Buttons */}
+          {/* ==================================
+              BUTTONS
+          ================================== */}
+
           <div className="form-actions">
 
             <button

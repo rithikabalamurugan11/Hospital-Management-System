@@ -1,83 +1,63 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import "./MedicalRecords.css";
 
 function MedicalRecords() {
   const navigate = useNavigate();
 
-  // Default medical records
-  const defaultRecords = [
-    {
-      id: "MR001",
-      patient: "Rithika B",
-      patientId: "P001",
-      doctor: "Dr. Priya Sharma",
-      doctorId: "D001",
-      diagnosis: "Regular Checkup",
-      symptoms: "No major symptoms",
-      treatment: "Routine health checkup",
-      prescription: "Vitamin tablets",
-      date: "2026-08-18",
-      notes: "Patient is in good health.",
-    },
-    {
-      id: "MR002",
-      patient: "Arun Kumar",
-      patientId: "P002",
-      doctor: "Dr. Arun Kumar",
-      doctorId: "D002",
-      diagnosis: "Headache",
-      symptoms: "Frequent headache and mild dizziness",
-      treatment: "Medication and rest",
-      prescription: "Paracetamol",
-      date: "2026-08-18",
-      notes: "Follow-up after one week.",
-    },
-  ];
+  const [medicalRecords, setMedicalRecords] = useState([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
 
-  // Load medical records from localStorage
-  const [medicalRecords, setMedicalRecords] =
-    useState(() => {
-      const savedRecords =
-        localStorage.getItem("medicalRecords");
+  // Load medical records from Spring Boot / MySQL
+  useEffect(() => {
+    fetchMedicalRecords();
+  }, []);
 
-      if (savedRecords) {
-        return JSON.parse(savedRecords);
-      }
-
-      localStorage.setItem(
-        "medicalRecords",
-        JSON.stringify(defaultRecords)
+  const fetchMedicalRecords = async () => {
+    try {
+      const response = await axios.get(
+        "http://localhost:8080/api/medical-records"
       );
 
-      return defaultRecords;
-    });
+      setMedicalRecords(response.data);
+    } catch (error) {
+      console.error("Error loading medical records:", error);
+
+      alert(
+        "Unable to load medical records. Please make sure the backend is running."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Search
-  const [search, setSearch] = useState("");
+  const filteredRecords = medicalRecords.filter((record) => {
+    const searchText = search.toLowerCase();
 
-  // Filter medical records
-  const filteredRecords = medicalRecords.filter(
-    (record) =>
-      record.patient
+    return (
+      (record.patient || "")
         .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      record.patientId
+        .includes(searchText) ||
+      String(record.patientId || "")
         .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      record.doctor
+        .includes(searchText) ||
+      (record.doctor || "")
         .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      record.diagnosis
+        .includes(searchText) ||
+      (record.diagnosis || "")
         .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      record.id
+        .includes(searchText) ||
+      String(record.id || "")
         .toLowerCase()
-        .includes(search.toLowerCase())
-  );
+        .includes(searchText)
+    );
+  });
 
-  // Delete medical record
-  const handleDelete = (id) => {
+  // Delete
+  const handleDelete = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this medical record?"
     );
@@ -86,24 +66,47 @@ function MedicalRecords() {
       return;
     }
 
-    const updatedRecords = medicalRecords.filter(
-      (record) => record.id !== id
-    );
+    try {
+      await axios.delete(
+        `http://localhost:8080/api/medical-records/${id}`
+      );
 
-    setMedicalRecords(updatedRecords);
+      setMedicalRecords((previousRecords) =>
+        previousRecords.filter(
+          (record) => record.id !== id
+        )
+      );
 
-    localStorage.setItem(
-      "medicalRecords",
-      JSON.stringify(updatedRecords)
-    );
+      alert("Medical record deleted successfully!");
+    } catch (error) {
+      console.error(
+        "Error deleting medical record:",
+        error
+      );
 
-    alert("Medical record deleted successfully!");
+      alert("Failed to delete medical record.");
+    }
+  };
+
+  // View
+  const handleView = (id) => {
+    navigate(`/medical-records/view/${id}`);
+  };
+
+  // Edit
+  const handleEdit = (id) => {
+    navigate(`/medical-records/edit/${id}`);
+  };
+
+  // Format Medical Record ID
+  const formatRecordId = (id) => {
+    return `MR${String(id).padStart(3, "0")}`;
   };
 
   return (
     <div className="medical-records-page">
 
-      {/* Page Header */}
+      {/* Header */}
       <div className="medical-records-header">
 
         <div>
@@ -144,18 +147,15 @@ function MedicalRecords() {
         </div>
 
         <div className="medical-record-count">
-
           Total Records:{" "}
-
           <strong>
             {medicalRecords.length}
           </strong>
-
         </div>
 
       </div>
 
-      {/* Medical Records Table */}
+      {/* Table */}
       <div className="medical-records-card">
 
         <div className="table-wrapper">
@@ -163,174 +163,166 @@ function MedicalRecords() {
           <table className="medical-records-table">
 
             <thead>
-
               <tr>
-
                 <th>Record ID</th>
-
                 <th>Patient</th>
-
                 <th>Doctor</th>
-
                 <th>Diagnosis</th>
-
                 <th>Date</th>
-
                 <th>Treatment</th>
-
                 <th>Actions</th>
-
               </tr>
-
             </thead>
 
             <tbody>
 
-              {filteredRecords.length > 0 ? (
+              {/* Loading */}
+              {loading ? (
 
-                filteredRecords.map(
-                  (record) => (
+                <tr>
+                  <td
+                    colSpan="7"
+                    className="no-medical-records"
+                  >
+                    Loading medical records...
+                  </td>
+                </tr>
 
-                    <tr key={record.id}>
+              ) : filteredRecords.length > 0 ? (
 
-                      {/* Record ID */}
-                      <td>
+                filteredRecords.map((record) => (
 
-                        <strong className="medical-record-id">
-                          {record.id}
-                        </strong>
+                  <tr key={record.id}>
 
-                      </td>
+                    {/* Record ID */}
+                    <td>
+                      <strong className="medical-record-id">
+                        {formatRecordId(record.id)}
+                      </strong>
+                    </td>
 
-                      {/* Patient */}
-                      <td>
+                    {/* Patient */}
+                    <td>
 
-                        <div className="medical-person">
+                      <div className="medical-person">
 
-                          <div className="medical-person-avatar patient-medical-avatar">
-                            {record.patient.charAt(0)}
-                          </div>
-
-                          <div>
-
-                            <strong>
-                              {record.patient}
-                            </strong>
-
-                            <small>
-                              {record.patientId}
-                            </small>
-
-                          </div>
-
+                        <div className="medical-person-avatar patient-medical-avatar">
+                          {(record.patient || "?").charAt(0)}
                         </div>
 
-                      </td>
-
-                      {/* Doctor */}
-                      <td>
-
-                        <div className="medical-doctor">
+                        <div>
 
                           <strong>
-                            {record.doctor}
+                            {record.patient}
                           </strong>
 
                           <small>
-                            {record.doctorId}
+                            P
+                            {String(
+                              record.patientId
+                            ).padStart(3, "0")}
                           </small>
 
                         </div>
 
-                      </td>
+                      </div>
 
-                      {/* Diagnosis */}
-                      <td>
+                    </td>
+
+                    {/* Doctor */}
+                    <td>
+
+                      <div className="medical-doctor">
 
                         <strong>
-                          {record.diagnosis}
+                          {record.doctor}
                         </strong>
 
-                      </td>
+                        <small>
+                          D
+                          {String(
+                            record.doctorId
+                          ).padStart(3, "0")}
+                        </small>
 
-                      {/* Date */}
-                      <td>
-                        {record.date}
-                      </td>
+                      </div>
 
-                      {/* Treatment */}
-                      <td>
+                    </td>
 
-                        <span className="treatment-text">
-                          {record.treatment}
-                        </span>
+                    {/* Diagnosis */}
+                    <td>
+                      <strong>
+                        {record.diagnosis}
+                      </strong>
+                    </td>
 
-                      </td>
+                    {/* Date */}
+                    <td>
+                      {record.date}
+                    </td>
 
-                      {/* Actions */}
-                      <td>
+                    {/* Treatment */}
+                    <td>
+                      <span className="treatment-text">
+                        {record.treatment}
+                      </span>
+                    </td>
 
-                        <div className="action-buttons">
+                    {/* Actions */}
+                    <td>
 
-                          {/* View */}
-                          <button
-                            className="view-btn"
-                            title="View medical record"
-                            onClick={() =>
-                              navigate(
-                                `/medical-records/view/${record.id}`
-                              )
-                            }
-                          >
-                            👁️
-                          </button>
+                      <div className="action-buttons">
 
-                          {/* Edit */}
-                          <button
-                            className="edit-btn"
-                            title="Edit medical record"
-                            onClick={() =>
-                              navigate(
-                                `/medical-records/edit/${record.id}`
-                              )
-                            }
-                          >
-                            ✏️
-                          </button>
+                        <button
+                          type="button"
+                          className="view-btn"
+                          title="View medical record"
+                          onClick={() =>
+                            handleView(record.id)
+                          }
+                        >
+                          👁️
+                        </button>
 
-                          {/* Delete */}
-                          <button
-                            className="delete-btn"
-                            title="Delete medical record"
-                            onClick={() =>
-                              handleDelete(
-                                record.id
-                              )
-                            }
-                          >
-                            🗑️
-                          </button>
+                        <button
+                          type="button"
+                          className="edit-btn"
+                          title="Edit medical record"
+                          onClick={() =>
+                            handleEdit(record.id)
+                          }
+                        >
+                          ✏️
+                        </button>
 
-                        </div>
+                        <button
+                          type="button"
+                          className="delete-btn"
+                          title="Delete medical record"
+                          onClick={() =>
+                            handleDelete(record.id)
+                          }
+                        >
+                          🗑️
+                        </button>
 
-                      </td>
+                      </div>
 
-                    </tr>
+                    </td>
 
-                  )
-                )
+                  </tr>
+
+                ))
 
               ) : (
 
                 <tr>
-
                   <td
                     colSpan="7"
                     className="no-medical-records"
                   >
                     No medical records found.
                   </td>
-
                 </tr>
 
               )}

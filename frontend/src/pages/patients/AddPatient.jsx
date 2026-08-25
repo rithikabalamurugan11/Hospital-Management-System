@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import "./AddPatient.css";
 
 function AddPatient() {
@@ -16,58 +17,82 @@ function AddPatient() {
     emergencyContact: "",
   });
 
-  // Handle input changes
+  const [loading, setLoading] = useState(false);
+
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+    const { name, value } = e.target;
+
+    setFormData((previousData) => ({
+      ...previousData,
+      [name]: value,
+    }));
   };
 
-  // Handle form submission
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Create new patient
-    const newPatient = {
-      id: `P${Date.now().toString().slice(-4)}`,
+    setLoading(true);
+
+    const patientData = {
       name: formData.fullName,
-      age:
-        new Date().getFullYear() -
-        new Date(formData.dob).getFullYear(),
+      dob: formData.dob,
       gender: formData.gender,
-      phone: formData.phone,
       bloodGroup: formData.bloodGroup,
-      status: "Active",
+      phone: formData.phone,
+      email: formData.email,
+      address: formData.address,
+      emergencyContact: formData.emergencyContact,
     };
 
-    // Get existing patients
-    const existingPatients =
-      JSON.parse(localStorage.getItem("patients")) || [];
+    try {
+      console.log("Sending patient:", patientData);
 
-    // Add new patient to existing patients
-    const updatedPatients = [
-      ...existingPatients,
-      newPatient,
-    ];
+      const response = await axios.post(
+        "http://localhost:8080/api/patients",
+        patientData,
+        {
+          headers: {
+            "Content-Type": "application/json",
+          },
+        }
+      );
 
-    // Save patients
-    localStorage.setItem(
-      "patients",
-      JSON.stringify(updatedPatients)
-    );
+      console.log("Patient saved successfully:", response.data);
 
-    // Show success message
-    alert("Patient registered successfully!");
+      alert("Patient registered successfully!");
 
-    // Go back to Patients page
-    navigate("/patients");
+      navigate("/patients");
+
+    } catch (error) {
+      console.error("FULL ERROR:", error);
+
+      if (error.response) {
+        console.error("Backend response:", error.response.data);
+        console.error("Status:", error.response.status);
+
+        alert(
+          `Failed to register patient.\nServer error: ${error.response.status}`
+        );
+      } else if (error.request) {
+        console.error("No response from backend:", error.request);
+
+        alert(
+          "Cannot connect to backend.\nPlease make sure Spring Boot is running on port 8080."
+        );
+      } else {
+        console.error("Request error:", error.message);
+
+        alert("Error: " + error.message);
+      }
+
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="add-patient-page">
 
-      {/* Page Header */}
       <div className="add-patient-header">
 
         <div>
@@ -85,7 +110,6 @@ function AddPatient() {
 
       </div>
 
-      {/* Patient Form */}
       <form
         className="patient-form"
         onSubmit={handleSubmit}
@@ -97,7 +121,6 @@ function AddPatient() {
 
           <div className="form-grid">
 
-            {/* Patient ID */}
             <div className="form-group">
               <label>Patient ID</label>
 
@@ -108,7 +131,6 @@ function AddPatient() {
               />
             </div>
 
-            {/* Full Name */}
             <div className="form-group">
               <label>Full Name *</label>
 
@@ -122,7 +144,6 @@ function AddPatient() {
               />
             </div>
 
-            {/* Date of Birth */}
             <div className="form-group">
               <label>Date of Birth *</label>
 
@@ -135,7 +156,6 @@ function AddPatient() {
               />
             </div>
 
-            {/* Gender */}
             <div className="form-group">
               <label>Gender *</label>
 
@@ -145,26 +165,13 @@ function AddPatient() {
                 onChange={handleChange}
                 required
               >
-                <option value="">
-                  Select Gender
-                </option>
-
-                <option value="Male">
-                  Male
-                </option>
-
-                <option value="Female">
-                  Female
-                </option>
-
-                <option value="Other">
-                  Other
-                </option>
-
+                <option value="">Select Gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
               </select>
             </div>
 
-            {/* Blood Group */}
             <div className="form-group">
               <label>Blood Group *</label>
 
@@ -174,10 +181,7 @@ function AddPatient() {
                 onChange={handleChange}
                 required
               >
-                <option value="">
-                  Select Blood Group
-                </option>
-
+                <option value="">Select Blood Group</option>
                 <option value="A+">A+</option>
                 <option value="A-">A-</option>
                 <option value="B+">B+</option>
@@ -186,11 +190,9 @@ function AddPatient() {
                 <option value="AB-">AB-</option>
                 <option value="O+">O+</option>
                 <option value="O-">O-</option>
-
               </select>
             </div>
 
-            {/* Phone */}
             <div className="form-group">
               <label>Phone Number *</label>
 
@@ -204,7 +206,6 @@ function AddPatient() {
               />
             </div>
 
-            {/* Email */}
             <div className="form-group">
               <label>Email</label>
 
@@ -217,7 +218,6 @@ function AddPatient() {
               />
             </div>
 
-            {/* Emergency Contact */}
             <div className="form-group">
               <label>Emergency Contact *</label>
 
@@ -231,7 +231,6 @@ function AddPatient() {
               />
             </div>
 
-            {/* Address */}
             <div className="form-group full-width">
               <label>Address *</label>
 
@@ -243,14 +242,11 @@ function AddPatient() {
                 onChange={handleChange}
                 required
               />
-
             </div>
 
           </div>
-
         </div>
 
-        {/* Buttons */}
         <div className="form-actions">
 
           <button
@@ -264,8 +260,9 @@ function AddPatient() {
           <button
             type="submit"
             className="save-btn"
+            disabled={loading}
           >
-            Save Patient
+            {loading ? "Saving..." : "Save Patient"}
           </button>
 
         </div>

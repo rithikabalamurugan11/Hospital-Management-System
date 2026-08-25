@@ -1,21 +1,52 @@
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
 import "./Doctors.css";
 
 function DoctorView() {
   const navigate = useNavigate();
   const { id } = useParams();
 
-  // Get doctors from localStorage
-  const doctors =
-    JSON.parse(localStorage.getItem("doctors")) || [];
+  const [doctor, setDoctor] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-  // Find selected doctor
-  const doctor = doctors.find(
-    (item) => item.id === id
-  );
+  // Load doctor from Spring Boot / MySQL
+  useEffect(() => {
+    fetchDoctor();
+  }, [id]);
+
+  const fetchDoctor = async () => {
+    try {
+      const response = await axios.get(
+        `http://localhost:8080/api/doctors/${id}`
+      );
+
+      setDoctor(response.data);
+    } catch (error) {
+      console.error("Error loading doctor:", error);
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Loading
+  if (loading) {
+    return (
+      <div className="doctors-page">
+        <div className="doctors-header">
+          <div>
+            <h2>Loading Doctor...</h2>
+            <p>Please wait while doctor details are loaded.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Doctor not found
-  if (!doctor) {
+  if (error || !doctor) {
     return (
       <div className="doctors-page">
 
@@ -70,17 +101,15 @@ function DoctorView() {
         <div className="doctor-details-header">
 
           <div className="doctor-details-avatar">
-            {doctor.name.charAt(0)}
+            {(doctor.name || "?").charAt(0)}
           </div>
 
           <div>
-
             <h2>{doctor.name}</h2>
 
             <p>
               {doctor.specialization}
             </p>
-
           </div>
 
         </div>
@@ -90,7 +119,9 @@ function DoctorView() {
 
           <div className="doctor-detail-item">
             <span>Doctor ID</span>
-            <strong>{doctor.id}</strong>
+            <strong>
+              D{String(doctor.id).padStart(3, "0")}
+            </strong>
           </div>
 
           <div className="doctor-detail-item">
